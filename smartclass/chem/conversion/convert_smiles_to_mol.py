@@ -41,13 +41,14 @@ def convert_smiles_to_mol(smiles: str | None, sanitize: bool = True) -> Mol | No
         logger.debug(f"Failed to parse SMILES: {smiles}")
         return None
 
-    mol, errors = check_mol(mol)
+    if not sanitize:
+        mol, errors = check_mol(mol)
 
-    if errors:
-        logger.debug(
-            f"Molecule validation failed for SMILES {smiles} : {errors}",
-        )
-        return None
+        if errors:
+            logger.debug(
+                f"Molecule validation failed for SMILES {smiles} : {errors}",
+            )
+            return None
 
     return mol
 

@@ -33,10 +33,17 @@ chemicals_df = pl.read_csv(
     "scratch/wikidata_chemical_entities_smiles_inchi.tsv",
     separator="\t",
 )
-classes_df = pl.read_csv(
-    "scratch/wikidata_chemicals_classes.tsv",
-    separator="\t",
-).drop("instance")
+classes_df = (
+    pl
+    .read_csv(
+        "scratch/wikidata_chemicals_classes.tsv",
+        separator="\t",
+    )
+    .drop("instance")
+    .with_columns(
+        pl.col("class").str.replace("http://www.wikidata.org/entity/(.)", "${1}"),
+    )
+)
 
 # Combine both stereoisomers and chemicals dfs
 stereoisomers_canonical_df = stereoisomers_canonical_df.select(

@@ -70,9 +70,9 @@ def get_request(
     }
 
     attempt = 0
-    response = None  # Initialize to avoid UnboundLocalError
 
     while attempt < max_retries:
+        response = None
         try:
             response = requests.get(
                 url,

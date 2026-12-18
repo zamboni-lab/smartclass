@@ -30,6 +30,8 @@ if TYPE_CHECKING:
     from rdkit.Chem import Mol
 
 __all__ = [
+    "classify_mols",
+    "export_classification_results",
     "search_classes",
 ]
 
@@ -148,18 +150,22 @@ def _filter_closest_matches(results: list[dict]) -> list[dict]:
     ]
 
 
-def _export_classification_results(
+def export_classification_results(
     results: list[dict],
     output_dir: Path | None = None,
+    *,
+    prefix: str = "results",
 ) -> None:
-    """Export classification results to multiple formats.
+    """Export classification results sorted by class match and structure.
 
     Parameters
     ----------
     results : list[dict]
         List of classification results to export.
     output_dir : Path | None
-        None. Default is None.
+        Target directory. Uses configured ``output_dir`` when None.
+    prefix : str
+        Filename prefix for ``{prefix}_by_class.tsv`` and ``{prefix}_by_structure.tsv``.
     """
     if not results:
         logger.warning("No results to export.")
@@ -167,11 +173,12 @@ def _export_classification_results(
 
     config = get_config()
     output_path = output_dir or config.output_dir
+    output_path.mkdir(parents=True, exist_ok=True)
 
     # Export sorted by matched_ab (descending)
     results_by_match = sorted(results, key=lambda x: x["matched_ab"], reverse=True)
     export_results(
-        output=str(output_path / "results_by_class.tsv"),
+        output=str(output_path / f"{prefix}_by_class.tsv"),
         results=results_by_match,
     )
 
@@ -181,11 +188,56 @@ def _export_classification_results(
         key=lambda x: x["structure_inchikey"],
     )
     export_results(
-        output=str(output_path / "results_by_structure.tsv"),
+        output=str(output_path / f"{prefix}_by_structure.tsv"),
         results=results_by_structure,
     )
 
     logger.info(f"Results exported to {output_path}")
+
+
+def classify_mols(
+    structures: list[Mol],
+    classes: list[dict[str, list[str]]],
+    *,
+    closest_only: bool = True,
+    class_hierarchy: dict[str, list[str]] | None = None,
+) -> list[dict]:
+    """Classify pre-parsed RDKit molecules against loaded SMARTS class definitions.
+
+    Parameters
+    ----------
+    structures : list[Mol]
+        Parsed RDKit Mol objects to classify.
+    classes : list[dict[str, list[str]]]
+        Class dictionary list mapping class IDs to SMARTS patterns.
+    closest_only : bool
+        Keep only highest ``matched_ab`` match per structure. Default is True.
+    class_hierarchy : dict[str, list[str]] | None
+        Optional parent-to-children hierarchy mapping. Default is None.
+
+    Returns
+    -------
+    list[dict]
+        Matching classification records.
+    """
+    if not structures:
+        return []
+
+    params = SubstructMatchParameters()
+    params.useGenericMatchers = True
+    hierarchy = class_hierarchy or {}
+
+    results = list(
+        tqdm_bfs_search_classes_generator(
+            classes=classes,
+            class_hierarchy=hierarchy,
+            structures=structures,
+            params=params,
+        ),
+    )
+    if closest_only and results:
+        return _filter_closest_matches(results)
+    return results
 
 
 def search_classes(
@@ -236,7 +288,6 @@ def search_classes(
         ValueError
             If no structures are provided and ChEMBL fallback fails.
     """
-    # Set column name defaults
     if not classes_name_id:
         classes_name_id = "class"
     if not classes_name_smarts:
@@ -252,51 +303,38 @@ def search_classes(
         else:
             smiles_set.update(smiles)
 
-    # Convert SMILES to Mol objects
     structures = _parse_smiles_to_mols(smiles_set)
 
-    # Fallback to ChEMBL if no structures provided
+    # Fall back to ChEMBL only when neither smiles nor input_smiles was supplied
     if not structures:
+        if smiles is not None or input_smiles is not None:
+            logger.warning("No valid structures parsed from supplied input.")
+            return []
         logger.info("No structures provided, loading ChEMBL library as fallback.")
         structures = load_latest_chembl()
         if not structures:
             raise ValueError("No structures available for classification.")
 
-    # Load chemical classes
     classes = _load_classes(classes_file, classes_name_id, classes_name_smarts)
-
-    # Load class hierarchy if requested
     class_hierarchy: dict[str, list[str]] = {}
     if include_hierarchy:
         class_hierarchy = load_pkg_chemical_hierarchy()
-
-    # Configure substructure matching parameters
-    params = SubstructMatchParameters()
-    params.useGenericMatchers = True
 
     logger.info(
         f"Classifying {len(structures)} structures "
         f"against {len(classes[0])} chemical classes...",
     )
 
-    # Perform classification
-    results = list(
-        tqdm_bfs_search_classes_generator(
-            classes=classes,
-            class_hierarchy=class_hierarchy,
-            structures=structures,
-            params=params,
-        ),
+    results = classify_mols(
+        structures=structures,
+        classes=classes,
+        closest_only=closest_only,
+        class_hierarchy=class_hierarchy,
     )
 
-    # Filter to closest matches if requested
-    if closest_only and results:
-        results = _filter_closest_matches(results)
-
-    # Export results
     if export and results:
         output_path = Path(output_dir) if output_dir else None
-        _export_classification_results(results, output_path)
+        export_classification_results(results, output_path)
 
     logger.info(f"Classification complete. Found {len(results)} matches.")
     return results

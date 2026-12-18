@@ -61,10 +61,12 @@ class Config:
     def __post_init__(self) -> None:
         """Load settings from environment variables after initialization."""
         self._load_from_env()
-        self._ensure_directories()
 
     def _load_from_env(self) -> None:
         """Override settings from environment variables."""
+        import logging
+
+        logger = logging.getLogger(__name__)
         env_mappings = {
             "OUTPUT_DIR": ("output_dir", Path),
             "CACHE_DIR": ("cache_dir", Path),
@@ -88,8 +90,10 @@ class Config:
             if env_value is not None:
                 try:
                     setattr(self, attr_name, type_converter(env_value))
-                except (ValueError, TypeError):
-                    pass  # Keep default if conversion fails
+                except (ValueError, TypeError) as exc:
+                    logger.warning(
+                        f"Ignoring invalid environment override {env_var}={env_value!r}: {exc}",
+                    )
 
     def _ensure_directories(self) -> None:
         """Create output and cache directories if they don't exist."""
@@ -97,7 +101,7 @@ class Config:
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def get_output_path(self, filename: str) -> Path:
-        """Get full path for an output file.
+        """Get full path for an output file, creating ``output_dir`` if needed.
 
         Parameters
         ----------
@@ -109,10 +113,11 @@ class Config:
         Path
             Full path to the output file.
         """
+        self.output_dir.mkdir(parents=True, exist_ok=True)
         return self.output_dir / filename
 
     def get_cache_path(self, filename: str) -> Path:
-        """Get full path for a cache file.
+        """Get full path for a cache file, creating ``cache_dir`` if needed.
 
         Parameters
         ----------
@@ -124,6 +129,7 @@ class Config:
         Path
             Full path to the cache file.
         """
+        self.cache_dir.mkdir(parents=True, exist_ok=True)
         return self.cache_dir / filename
 
 

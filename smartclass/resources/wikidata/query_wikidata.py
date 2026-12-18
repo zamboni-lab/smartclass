@@ -29,7 +29,7 @@ from smartclass.resources.wikidata.transforms import (
     transform_stereoisomers_to_entities,
 )
 
-__all__ = ["query_wikidata"]
+__all__ = ["TRANSFORM_FUNCTIONS", "query_wikidata"]
 
 logger = get_logger(__name__)
 
@@ -89,7 +89,12 @@ def query_wikidata(
                 if isinstance(value, str) and value.startswith(prefix):
                     record[key] = value[prefix_len:]
 
-    if transform is not None and transform in TRANSFORM_FUNCTIONS:
+    if transform is not None:
+        if transform not in TRANSFORM_FUNCTIONS:
+            available = ", ".join(sorted(TRANSFORM_FUNCTIONS))
+            raise ValueError(
+                f"Unknown transform {transform!r}. Available transforms: {available}",
+            )
         transformed_results = []
         for item in tqdm(results, desc=f"Transforming with {transform}"):
             transformed = TRANSFORM_FUNCTIONS[transform](item)

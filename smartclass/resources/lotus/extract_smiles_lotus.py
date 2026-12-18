@@ -1,32 +1,54 @@
-"""TODO.
+"""Extract unique SMILES from a LOTUS processed metadata CSV export."""
 
-TODO.
-"""
-
-# MISSING DEF
-# __all__ = [
-#     "extract_smiles_lotus",
-# ]
 from __future__ import annotations
 
+import argparse
 import gzip
-import os
+from pathlib import Path
 
 import polars
 
-path_lotus = "~/Git/lotus-processor/data/processed/230106_frozen_metadata.csv.gz"
-path_lotus_smiles_out = "~/Git/smartclass/data/lotus_smiles.csv.gz"
+__all__ = [
+    "extract_lotus_smiles",
+]
 
-# Expand the tilde symbol in the file paths
-path_lotus = os.path.expanduser(path_lotus)
-path_lotus_smiles_out = os.path.expanduser(path_lotus_smiles_out)
 
-# Read the data from path_lotus and select the "structure_smiles" column
-lotus = polars.read_csv(path_lotus, columns=["structure_smiles"])
+def extract_lotus_smiles(input_path: Path | str, output_path: Path | str) -> Path:
+    """Extract unique SMILES strings from a LOTUS metadata CSV file.
 
-# Remove duplicate values in the "structure_smiles" column and rename it to "smiles"
-lotus = lotus.unique("structure_smiles").rename({"structure_smiles": "smiles"})
+    Parameters
+    ----------
+    input_path : Path | str
+        Input LOTUS metadata CSV (plain or ``.csv.gz``).
+    output_path : Path | str
+        Destination ``.csv.gz`` file path for deduplicated ``smiles`` rows.
 
-# Write the resulting DataFrame to path_lotus_smiles_out as a CSV file
-with gzip.open(path_lotus_smiles_out, "wt") as f:
-    lotus.write_csv(f)
+    Returns
+    -------
+    Path
+        Path to the written gzip-compressed CSV file.
+    """
+    src = Path(input_path)
+    dst = Path(output_path)
+    dst.parent.mkdir(parents=True, exist_ok=True)
+
+    lotus = polars.read_csv(src, columns=["structure_smiles"])
+    lotus = lotus.unique("structure_smiles").rename({"structure_smiles": "smiles"})
+    with gzip.open(dst, "wb") as handle:
+        handle.write(lotus.write_csv().encode("utf-8"))
+    return dst
+
+
+def main(argv: list[str] | None = None) -> None:
+    """CLI entry point for extracting unique SMILES from LOTUS metadata."""
+    parser = argparse.ArgumentParser(
+        description="Extract unique LOTUS SMILES to gzip CSV.",
+    )
+    parser.add_argument("input_path", type=Path, help="LOTUS metadata CSV path.")
+    parser.add_argument("output_path", type=Path, help="Output .csv.gz path.")
+    args = parser.parse_args(argv)
+    extract_lotus_smiles(args.input_path, args.output_path)
+
+
+if __name__ == "__main__":
+    main()

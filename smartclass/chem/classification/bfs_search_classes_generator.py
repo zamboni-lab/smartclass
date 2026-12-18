@@ -65,51 +65,6 @@ def _search_single_class(
     yield from results
 
 
-def _get_hierarchical_classes(
-    class_hierarchy: ClassHierarchy,
-    class_structures: ClassDict,
-) -> Generator[tuple[str, list[str]], None, set[str]]:
-    """Traverse hierarchy using BFS and yield classes with their structures.
-
-    Parameters
-    ----------
-    class_hierarchy : ClassHierarchy
-        Parent-to-children mapping.
-    class_structures : ClassDict
-        SMARTS patterns mapping.
-
-    Yields
-    ------
-    tuple[str
-        Generated values.
-    """
-    searched: set[str] = set()
-    queue: deque[str] = deque(class_hierarchy.keys())
-    visited: set[str] = set()
-
-    while queue:
-        current_class_id = queue.popleft()
-
-        if current_class_id in visited:
-            continue
-        visited.add(current_class_id)
-
-        class_structure = class_structures.get(current_class_id)
-        if class_structure is None:
-            logger.debug(f"No SMARTS pattern found for class: {current_class_id}")
-            continue
-
-        yield current_class_id, class_structure
-        searched.add(current_class_id)
-
-        # Add children to queue
-        for child_class in class_hierarchy.get(current_class_id, []):
-            if child_class not in visited and child_class not in searched:
-                queue.append(child_class)
-
-    return searched
-
-
 def bfs_search_classes_generator(
     classes: list[ClassDict],
     structures: list[Mol],
@@ -255,4 +210,4 @@ if __name__ == "__main__":
             params=params,
         ),
     )
-    print(f"Found {len(results_bfs)} matches")
+    logger.info(f"Found {len(results_bfs)} matches")

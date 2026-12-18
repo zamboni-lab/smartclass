@@ -17,8 +17,11 @@ from __future__ import annotations
 from pathlib import Path
 
 import click
+import importlib_resources
 
+from smartclass.config import get_config
 from smartclass.logging import configure_logging, get_logger
+from smartclass.resources.wikidata.query_wikidata import TRANSFORM_FUNCTIONS
 
 __all__ = [
     "main",
@@ -26,34 +29,42 @@ __all__ = [
 
 logger = get_logger(__name__)
 
+
+def _bundled_query_path(filename: str) -> Path:
+    """Resolve a bundled ``.rq`` query file inside ``smartclass.data``."""
+    return Path(
+        str(importlib_resources.files("smartclass.data") / "queries" / filename),
+    )
+
+
 # Default values as constants for maintainability
 DEFAULT_ID_COLUMN = "class"
 DEFAULT_SMARTS_COLUMN = "structure"
 DEFAULT_WIKIDATA_ENDPOINT = "https://query.wikidata.org/sparql"
-DEFAULT_QUERY_FILE = Path("smartclass/data/queries/classes_smarts.rq")
+DEFAULT_QUERY_FILE = _bundled_query_path("classes_smarts.rq")
 DEFAULT_QUERY_OUTPUT = Path("scratch/wikidata_classes_smarts.tsv")
 DEFAULT_CLASS_FILE_SMARTS = Path("scratch/wikidata_classes_smarts.tsv")
 DEFAULT_CLASS_FILE_SMILES = Path("scratch/wikidata_classes_smiles.tsv")
 DEFAULT_CLASS_FILE_CXSMILES = Path("scratch/wikidata_classes_cxsmiles.tsv")
 DEFAULT_CLASS_QUERY_BATCH: tuple[tuple[Path, Path], ...] = (
     (
-        Path("smartclass/data/queries/classes_cxsmiles.rq"),
+        _bundled_query_path("classes_cxsmiles.rq"),
         Path("scratch/wikidata_classes_cxsmiles.tsv"),
     ),
     (
-        Path("smartclass/data/queries/classes_smarts.rq"),
+        _bundled_query_path("classes_smarts.rq"),
         Path("scratch/wikidata_classes_smarts.tsv"),
     ),
     (
-        Path("smartclass/data/queries/classes_smiles_canonical.rq"),
+        _bundled_query_path("classes_smiles_canonical.rq"),
         Path("scratch/wikidata_classes_smiles_canonical.tsv"),
     ),
     (
-        Path("smartclass/data/queries/classes_smiles_isomeric.rq"),
+        _bundled_query_path("classes_smiles_isomeric.rq"),
         Path("scratch/wikidata_classes_smiles_isomeric.tsv"),
     ),
     (
-        Path("smartclass/data/queries/classes_taxonomy.rq"),
+        _bundled_query_path("classes_taxonomy.rq"),
         Path("scratch/wikidata_classes_taxonomy.tsv"),
     ),
 )
@@ -212,18 +223,7 @@ def loadpkgdata() -> None:
     "-t",
     "--transform",
     type=click.Choice(
-        [
-            "check_smiles",
-            "transform_inchi_to_inchikey",
-            "transform_inchi_to_mass",
-            "transform_inchi_to_smiles_canonical",
-            "transform_inchi_to_smiles_isomeric",
-            "transform_smiles_to_formula",
-            "transform_smiles_to_inchi",
-            "transform_smiles_to_mass",
-            "transform_smiles_i_to_smiles_c",
-            "transform_formula_to_formula",
-        ],
+        sorted(TRANSFORM_FUNCTIONS),
         case_sensitive=False,
     ),
     help="Apply a transformation to query results (e.g., check_smiles, transform_inchi_to_inchikey, transform_smiles_to_inchi).",
@@ -232,8 +232,8 @@ def loadpkgdata() -> None:
     "-u",
     "--url",
     type=str,
-    default=DEFAULT_WIKIDATA_ENDPOINT,
-    show_default=True,
+    default=None,
+    show_default=DEFAULT_WIKIDATA_ENDPOINT,
     help="SPARQL endpoint URL.",
 )
 def querywikidata(
@@ -241,7 +241,7 @@ def querywikidata(
     output: Path | None,
     remove_prefix: bool,
     transform: str | None,
-    url: str,
+    url: str | None,
 ) -> None:
     """Query Wikidata using SPARQL and export results.
 
@@ -257,6 +257,7 @@ def querywikidata(
     """
     from smartclass.resources.wikidata import query_wikidata
 
+    resolved_url = url or get_config().wikidata_endpoint
     query_path = query or DEFAULT_QUERY_FILE
     output_path = output or DEFAULT_QUERY_OUTPUT
 
@@ -273,7 +274,7 @@ def querywikidata(
                 str(default_output),
                 remove_prefix,
                 transform,
-                url,
+                resolved_url,
             )
             click.echo(f"Results saved to: {default_output}")
         return
@@ -296,7 +297,7 @@ def querywikidata(
         str(output_path),
         remove_prefix,
         transform,
-        url,
+        resolved_url,
     )
     click.echo(f"Results saved to: {output_path}")
 
@@ -367,7 +368,7 @@ def searchclasses(
     \b
     Examples:
         # Classify a single molecule
-        smartclass searchclasses -s "CCO" -c classes.tsv -v
+        smartclass -v searchclasses -s "CCO" -c classes.tsv
         # Classify molecules from a file
         smartclass searchclasses -i molecules.tsv -c classes.tsv
         # Get all matches, not just closest
@@ -460,9 +461,10 @@ def searchclasses_all_sources(
     Runs three classification passes and combines the results,
     adding a `class_source` field (`smarts`, `smiles`, `cxsmiles`).
     """
-    from smartclass.chem.classification import search_classes
-    from smartclass.config import get_config
-    from smartclass.io import export_results
+    from smartclass.chem.classification.search_classes import (
+        export_classification_results,
+        search_classes,
+    )
 
     if not smiles and not input_smiles:
         raise click.UsageError("Must provide either --smiles or --input-smiles")
@@ -494,26 +496,10 @@ def searchclasses_all_sources(
         click.echo("Classification complete. Found 0 combined matches.")
         return
 
-    output_path = output_dir or get_config().output_dir
-    output_path.mkdir(parents=True, exist_ok=True)
-
-    results_by_match = sorted(
-        combined_results,
-        key=lambda x: x["matched_ab"],
-        reverse=True,
-    )
-    export_results(
-        output=str(output_path / "results_all_sources_by_class.tsv"),
-        results=results_by_match,
-    )
-
-    results_by_structure = sorted(
-        results_by_match,
-        key=lambda x: x["structure_inchikey"],
-    )
-    export_results(
-        output=str(output_path / "results_all_sources_by_structure.tsv"),
-        results=results_by_structure,
+    export_classification_results(
+        results=combined_results,
+        output_dir=output_dir,
+        prefix="results_all_sources",
     )
 
     click.echo(

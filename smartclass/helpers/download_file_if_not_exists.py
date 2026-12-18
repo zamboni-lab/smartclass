@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
-import os
-import shutil
+from pathlib import Path
 from typing import Any, cast
 
 import pooch
+from requests.exceptions import RequestException
 
+from smartclass.config import get_config
+from smartclass.exceptions import NetworkError
 from smartclass.logging import get_logger
 
 __all__ = [
@@ -16,39 +18,38 @@ __all__ = [
 
 logger = get_logger(__name__)
 
-# Create a pooch instance for file downloads
-FILE_DOWNLOADER = pooch.create(
-    path=pooch.os_cache("file_downloads"),
-    base_url="",
-    registry={},
-)
-
 
 def download_file_if_not_exists(url: str, output: str) -> None:
-    """Downloads a file from the specified URL if it does not exist.
+    """Download a file from the specified URL if it does not exist.
 
     Parameters
     ----------
     url : str
-        URL.
+        Source URL to download.
     output : str
-        Output file path.
+        Destination file path.
+
+    Raises
+    ------
+    NetworkError
+        If downloading or writing the target file fails.
     """
-    if os.path.exists(output):
-        logger.info(f"File already exists at {output}")
+    out_path = Path(output)
+    if out_path.exists():
+        logger.info(f"File already exists at {out_path}")
         return
 
+    out_path.parent.mkdir(parents=True, exist_ok=True)
     try:
-        fetcher = pooch.HTTPDownloader(timeout=60)
-        downloaded_file = FILE_DOWNLOADER.fetch(
-            url,
+        fetcher = pooch.HTTPDownloader(timeout=get_config().http_timeout)
+        pooch.retrieve(
+            url=url,
+            known_hash=None,
+            fname=out_path.name,
+            path=str(out_path.parent),
             downloader=cast(Any, fetcher),
         )
-
-        # Copy the downloaded file to the desired output location
-        if downloaded_file != output:
-            shutil.copyfile(downloaded_file, output)
-
-        logger.info(f"File downloaded and saved to {output}")
-    except (OSError, ValueError):
-        logger.exception("Failed to download the file")
+        logger.info(f"File downloaded and saved to {out_path}")
+    except (OSError, ValueError, RequestException) as exc:
+        logger.exception(f"Failed to download {url} to {out_path}")
+        raise NetworkError(url=url, reason=str(exc)) from exc

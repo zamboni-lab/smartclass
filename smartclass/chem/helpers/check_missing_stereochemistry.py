@@ -65,12 +65,8 @@ def check_missing_stereochemistry(smiles: str, use_legacy: bool = False) -> bool
         if unspecified_count + unknown_count == 0:
             # Fully defined
             return False
-        elif specified_count > 0:
-            # TODO additional check leading to almost everything OK
-            return count_multiple_stereoisomers(mol)
-        else:
-            # TODO additional check leading to almost everything OK
-            return count_multiple_stereoisomers(mol)
+        # Unspecified or unknown stereo centers present; verify multiple stereoisomers exist.
+        return count_multiple_stereoisomers(mol)
     else:
         return None
 

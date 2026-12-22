@@ -25,5 +25,5 @@ jobs:
       - name: Run tests with coverage
         run: |
           uv sync --group dev
-          uv run pytest --cov-config=.coveragerc --cov=smartclass --cov-fail-under=55
+          uv run pytest --cov-config=.coveragerc --cov=smartclass --cov-fail-under=100
           uv run coverage xml

@@ -104,19 +104,21 @@ subcommand: `smartclass -v searchclasses ...`, not
 ## Testing
 
 - Framework: pytest (test classes use `unittest.TestCase`, run via pytest)
-- Test files: 10 in `tests/` (`test_boundaries`, `test_classification`,
-  `test_config`, `test_conversions`, `test_exceptions`, `test_get_request`,
-  `test_helpers`, `test_logging`, `test_mass_and_wikidata_transforms`,
+- Test files: 14 in `tests/` (`test_boundaries`, `test_classification`,
+  `test_cli`, `test_config`, `test_conversions`, `test_exceptions`,
+  `test_get_request`, `test_helpers`, `test_io`, `test_logging`,
+  `test_mass_and_wikidata_transforms`, `test_resources`, `test_similarity`,
   `test_version`)
 
 ## Tooling
 
-  | Tool | Purpose | Command |
-  | ------ | --------- | --------- |
-  | uv | Dependency management + build | `uv sync`, `uv run ...` |
-  | ruff | Lint + format | `uv run prek run ruff-check --all-files` |
-  | ty | Type checker | `uv run prek run ty-check --all-files` |
-  | prek | Pre-commit hooks | `uv run prek run --all-files` |
-  | pytest | Tests | `uv run pytest tests/` |
-  | great-docs | Documentation | `uv run great-docs build` |
-  | zizmor | GitHub workflow security scanner | (via prek) |
+  | Tool       | Purpose                          | Command                                                                 |
+  | ------     | ---------                        | ---------                                                               |
+  | uv         | Dependency management + build    | `uv sync`, `uv run ...`                                                 |
+  | ruff       | Lint + format                    | `uv run prek run ruff-check --all-files`                                |
+  | ty         | Type checker                     | `uv run prek run ty-check --all-files`                                  |
+  | prek       | Pre-commit hooks                 | `uv run prek run --all-files`                                           |
+  | pytest     | Tests                            | `uv run pytest tests/`                                                  |
+  | mutmut     | Mutation testing                 | `POLARS_MAX_THREADS=1 uv run --with mutmut mutmut run --max-children 4` |
+  | great-docs | Documentation                    | `uv run great-docs build`                                               |
+  | zizmor     | GitHub workflow security scanner | (via prek)                                                              |

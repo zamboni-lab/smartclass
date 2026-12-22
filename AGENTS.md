@@ -21,6 +21,12 @@ uv run prek run --all-files    # lint + format + type-check + security
 uv run pytest tests/ -x        # run full unit test suite
 ```
 
+Mutation testing (optional, slow):
+
+```sh
+POLARS_MAX_THREADS=1 uv run --with mutmut mutmut run --max-children 4
+```
+
 Single-file test: `uv run pytest tests/test_conversions.py -v`
 
 ## Project layout
@@ -41,7 +47,7 @@ smartclass/                  # source package
 ├── config.py                # configuration (env vars: SMARTCLASS_*)
 ├── version.py               # VERSION constant
 └── __init__.py              # package exports
-tests/                       # pytest tests (10 files)
+tests/                       # pytest tests (14 files)
 notebooks/                   # standalone scripts + Quarto notebook
 scratch/                     # generated data (gitignored)
 docs/assets/                 # logo SVG/PNG brand assets (tracked)

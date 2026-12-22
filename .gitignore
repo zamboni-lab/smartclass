@@ -20,3 +20,5 @@ _output/
 .DS_Store
 output/
 .smartclass_cache/
+mutants/
+.mutmut-cache

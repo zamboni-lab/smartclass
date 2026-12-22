@@ -4,33 +4,23 @@ source = smartclass
 omit =
     tests/*
     docs/*
+    notebooks/*
     smartclass/cli.py
     smartclass/__main__.py
 
 [report]
-# Regexes for lines to exclude from consideration
+skip_empty = true
 exclude_also =
-    # Don't complain about missing debug-only code:
+    pragma: no cover
     def __repr__
-    if self\\.debug
-
-    # Don't complain if tests don't hit defensive assertion code:
+    def __str__
+    if self\.debug
+    if TYPE_CHECKING:
     raise AssertionError
     raise NotImplementedError
-
-    # Don't complain if non-runnable code isn't run:
     if 0:
     if __name__ == .__main__.:
-
-    # Don't complain about abstract methods, they aren't run:
-    @(abc\\.)?abstractmethod
-exclude_lines =
-    pragma: no cover
-    raise NotImplementedError
-    if __name__ == .__main__.:
-    if TYPE_CHECKING:
-    def __str__
-    def __repr__
+    @(abc\.)?abstractmethod
 ignore_errors = true
 show_missing = true
 

@@ -1,6 +1,6 @@
 [files]
 extend-exclude = [
   "cache/",
-  "data/",
+  "smartclass/data/*.tsv",
   "scratch/",
 ]

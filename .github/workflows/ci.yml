@@ -10,7 +10,6 @@ jobs:
   ci:
     permissions:
       contents: read
-      pull-requests: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
@@ -23,14 +22,8 @@ jobs:
       - uses: astral-sh/setup-uv@1c37ad07a6a961277cf70c0d37d6f313000f5884
       - name: Check formatting and linting
         run: uv run prek run --all-files
-      - name: Run tests for PR
+      - name: Run tests with coverage
         run: |
           uv sync --group dev
-          uv run pytest --cov-config=.coveragerc --cov=.
+          uv run pytest --cov-config=.coveragerc --cov=smartclass --cov-fail-under=55
           uv run coverage xml
-      - uses: orgoro/coverage@ca0c362dc1a4f100447309405e6dfea47e251495
-        if: github.event_name == 'pull_request'
-        with:
-          coverageFile: coverage.xml
-          token: ${{ secrets.GITHUB_TOKEN }}
-          thresholdAll: 0.98

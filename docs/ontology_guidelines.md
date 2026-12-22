@@ -1,8 +1,8 @@
 # Ontology Guidelines for `smartclass`
 
 This document records evidence-backed modeling conventions and open-design
-decisions for Wikidata chemical classes used by `smartclass` (referencing
-GitHub issues [#1](https://github.com/zamboni-lab/smartclass/issues/1),
+decisions for Wikidata chemical classes used by `smartclass` (referencing GitHub
+issues [#1](https://github.com/zamboni-lab/smartclass/issues/1),
 [#2](https://github.com/zamboni-lab/smartclass/issues/2), and
 [#8](https://github.com/zamboni-lab/smartclass/issues/8)).
 
@@ -13,11 +13,11 @@ entities around a parent scaffold or motif, but they encode distinct structural
 expectations when defining machine-readable SMARTS (`P8533`) or CXSMILES
 (`P10718`) patterns:
 
-| Pattern | Meaning | Recommended Wikidata & SMARTS guidance |
-| --- | --- | --- |
-| **X derivatives** | Compounds structurally derived from (or retaining the core skeleton of) parent entity **X**, typically via substitution, oxidation/reduction, or conjugation at defined attachment points. | Include `X` itself only if community convention treats the parent as a member; otherwise encode the substituted scaffold (e.g., wildcard or hydrogen-count relaxed attachment sites). Link via `P279` (`subclass of`) to the parent structural class. |
-| **X-oids** | Broader, often biosynthetic or structural analogue classes sharing a characteristic skeleton or motif with **X** (e.g., *flavonoids*, *terpenoids*, *alkaloids*, *stilbenoids*), including ring-modified or rearranged analogues. | Encode the minimal conserved core (or multiple `P8533`/`P10718` patterns) without over-constraining peripheral oxidation states; note that not every **X-oid** is a strict substructure derivative of **X**. |
-| **Combined ("...oid derivatives")** | Substituted or conjugated subclasses of an already broad **X-oid** class (e.g., *flavonoid glycosides*, *methylated X-oids*). | Allowed when the modifier adds an explicit structural feature or functional substituent beyond the parent **X-oid**. The narrower class should have a strictly larger query pattern (`matched_ab`) and link via `P279` to the **X-oid** parent (see `improveclasshierarchy` for Issue #4). |
+  | Pattern                             | Meaning                                                                                                                                                                                                                           | Recommended Wikidata & SMARTS guidance                                                                                                                                                                                                                                                     |
+  | ---                                 | ---                                                                                                                                                                                                                               | ---                                                                                                                                                                                                                                                                                        |
+  | **X derivatives**                   | Compounds structurally derived from (or retaining the core skeleton of) parent entity **X**, typically via substitution, oxidation/reduction, or conjugation at defined attachment points.                                        | Include `X` itself only if community convention treats the parent as a member; otherwise encode the substituted scaffold (e.g., wildcard or hydrogen-count relaxed attachment sites). Link via `P279` (`subclass of`) to the parent structural class.                                      |
+  | **X-oids**                          | Broader, often biosynthetic or structural analogue classes sharing a characteristic skeleton or motif with **X** (e.g., *flavonoids*, *terpenoids*, *alkaloids*, *stilbenoids*), including ring-modified or rearranged analogues. | Encode the minimal conserved core (or multiple `P8533`/`P10718` patterns) without over-constraining peripheral oxidation states; note that not every **X-oid** is a strict substructure derivative of **X**.                                                                               |
+  | **Combined ("...oid derivatives")** | Substituted or conjugated subclasses of an already broad **X-oid** class (e.g., *flavonoid glycosides*, *methylated X-oids*).                                                                                                     | Allowed when the modifier adds an explicit structural feature or functional substituent beyond the parent **X-oid**. The narrower class should have a strictly larger query pattern (`matched_ab`) and link via `P279` to the **X-oid** parent (see `improveclasshierarchy` for Issue #4). |
 
 Avoid creating redundant **X-oid derivative** items when the definition adds no
 new structural constraint over **X-oid** itself, since reciprocal substructure
@@ -48,11 +48,13 @@ Wikidata separates functional group *roles* from structural *fragments*:
 
 - `Q170409` (*functional group*) carries a WikiProject Chemistry usage note
   recommending role assignment via `P2868` (*subject has role*). Live WDQS
-  queries show `0` items with `P31 Q170409`, `0` items with `P2868 Q170409`,
-  and `17` direct `P279 Q170409` subclasses (none carrying `P8533` or `P233`).
+  queries show `0` items with `P31 Q170409`, `0` items with `P2868 Q170409`, and
+  `17` direct `P279 Q170409` subclasses (none carrying `P8533` or `P233`).
 - Active structural fragment definitions live under:
-  - `Q141501897` (*type of chemical group* — 161 items: 98 `P10718`, 20 `P233`, 7 `P2017`)
-  - `Q141501962` (*class of chemical groups* — 116 items: 7 `P10718`, 4 `P233`, 1 `P2017`)
+  - `Q141501897` (*type of chemical group* — 161 items: 98 `P10718`, 20 `P233`,
+    7 `P2017`)
+  - `Q141501962` (*class of chemical groups* — 116 items: 7 `P10718`, 4 `P233`,
+    1 `P2017`)
   - (see also `Q23005640`, *chemical group*)
 
 The combined query across `Q170409`, `Q141501897`, and `Q141501962` (plus

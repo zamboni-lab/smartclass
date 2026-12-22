@@ -9,24 +9,27 @@ __all__ = [
 ]
 
 
-def remove_layers_from_inchi(inchi: str, layers: list) -> str:
-    """Remove layers from InChI.
+def remove_layers_from_inchi(inchi: str | None, layers: list[str]) -> str:
+    """Remove specified layers (including terminal layers) from an InChI string.
 
     Parameters
     ----------
-    inchi : str
-        InChI.
-    layers : list
-        Layer(s) to remove should be in [c, h, q, p, b, t, m, s, i].
+    inchi : str | None
+        InChI string.
+    layers : list[str]
+        Layer prefixes to remove (e.g. ``["c", "h", "q", "p", "b", "t", "m", "s", "i"]``).
 
     Returns
     -------
     str
-        InChI.
+        InChI string with the specified layers removed (empty string if ``inchi`` is empty/None).
     """
+    if not inchi or not isinstance(inchi, str):
+        return ""
+    result = inchi
     for layer in layers:
-        inchi = re.sub(rf"/{layer}.*?/", "/", inchi)
-    return inchi
+        result = re.sub(rf"/{re.escape(layer)}[^/]*(?=/|$)", "", result)
+    return result
 
 
 if __name__ == "__main__":

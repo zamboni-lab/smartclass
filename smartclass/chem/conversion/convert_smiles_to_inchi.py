@@ -10,24 +10,23 @@ __all__ = [
 ]
 
 
-def convert_smiles_to_inchi(smiles: str) -> str | None:
+def convert_smiles_to_inchi(smiles: str | None) -> str | None:
     """Convert a structure SMILES to InChI.
 
     Parameters
     ----------
-    smiles : str
-        SMILES.
+    smiles : str | None
+        SMILES string.
 
     Returns
     -------
     str | None
-        InChI.
+        InChI string, or ``None`` if parsing fails.
     """
     mol = convert_smiles_to_mol(smiles)
-    if mol is not None:
-        return convert_mol_to_inchi(mol)
-    else:
+    if mol is None:
         return None
+    return convert_mol_to_inchi(mol)
 
 
 if __name__ == "__main__":

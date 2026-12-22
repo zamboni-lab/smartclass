@@ -9,20 +9,23 @@ __all__ = [
 ]
 
 
-def convert_inchi_to_inchikey(inchi: str) -> str:
+def convert_inchi_to_inchikey(inchi: str | None) -> str | None:
     """Convert a structure InChI to InChIKey.
 
     Parameters
     ----------
-    inchi : str
-        InChI.
+    inchi : str | None
+        InChI string.
 
     Returns
     -------
-    str
-        InChIKey.
+    str | None
+        InChIKey string, or ``None`` if conversion fails.
     """
-    return InchiToInchiKey(inchi)
+    if not inchi or not isinstance(inchi, str):
+        return None
+    result = InchiToInchiKey(inchi)
+    return result or None
 
 
 if __name__ == "__main__":

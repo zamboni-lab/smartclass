@@ -17,11 +17,10 @@ from smartclass.chem.classification.search_class import search_class
 from smartclass.logging import get_logger
 
 if TYPE_CHECKING:
-    from rdkit.Chem import Mol, SubstructMatchParameters
+    from rdkit.Chem import Mol, SubstructMatchParameters, rdSubstructLibrary
 
 __all__ = [
     "bfs_search_classes_generator",
-    # "dfs_search_classes_generator"
     "tqdm_bfs_search_classes_generator",
 ]
 
@@ -36,129 +35,121 @@ MatchResult = dict[str, str | int]
 def _search_single_class(
     class_id: str,
     class_structure: list[str],
-    structures: list[Mol],
+    structures: list[Mol] | rdSubstructLibrary.SubstructLibrary,
     params: SubstructMatchParameters,
+    structure_cache: dict[int, dict[str, str | int]],
 ) -> Iterator[MatchResult]:
-    """Search a single class against all structures.
-
-    Parameters
-    ----------
-    class_id : str
-        Identifier for the chemical class.
-    class_structure : list[str]
-        SMARTS patterns for this class.
-    structures : list[Mol]
-        Mol objects to search.
-    params : SubstructMatchParameters
-        Substructure matching parameters.
-
-    Yields
-    ------
-    MatchResult
-        Generated values.
-    """
+    """Search a single class against all structures."""
     results = search_class(
         class_dict={class_id: class_structure},
         structures=structures,
         params=params,
+        structure_cache=structure_cache,
     )
     yield from results
 
 
 def bfs_search_classes_generator(
     classes: list[ClassDict],
-    structures: list[Mol],
+    structures: list[Mol] | rdSubstructLibrary.SubstructLibrary,
     params: SubstructMatchParameters,
     class_hierarchy: ClassHierarchy | None = None,
 ) -> Generator[MatchResult]:
     """Perform substructure search using Breadth-First Search traversal.
 
-        When a class hierarchy is provided, classes are searched in BFS order
-        starting from root classes. This can improve efficiency by allowing
-        early termination when parent classes don't match.
+    When a class hierarchy is provided, classes are searched in BFS order
+    starting from root classes. Children of nodes without SMARTS patterns
+    are still enqueued and searched.
 
     Parameters
     ----------
     classes : list[ClassDict]
-        SMARTS patterns.
-    structures : list[Mol]
-        Mol objects to classify.
+        List of dicts mapping class IDs to lists of SMARTS patterns.
+    structures : list[Mol] | rdSubstructLibrary.SubstructLibrary
+        Mol objects or SubstructLibrary to classify.
     params : SubstructMatchParameters
         Parameters for substructure matching.
     class_hierarchy : ClassHierarchy | None
-        Optional parent-to-children mapping for hierarchical search. Keys are parent class IDs, values are lists of child IDs. Default is None.
+        Optional parent-to-children mapping for hierarchical search. Default is None.
 
     Yields
     ------
     MatchResult
-        Generated values.
+        Matching classification record for each structure-class pair found.
     """
     class_structures = get_class_structures(classes)
     searched_classes: set[str] = set()
+    structure_cache: dict[int, dict[str, str | int]] = {}
 
-    # Phase 1: Search hierarchical classes (BFS order)
+    # Phase 1: Search hierarchical classes in BFS order starting from roots.
     if class_hierarchy:
-        queue: deque[str] = deque(class_hierarchy.keys())
+        all_children = {
+            child for children in class_hierarchy.values() for child in children
+        }
+        roots = [
+            class_id for class_id in class_hierarchy if class_id not in all_children
+        ]
+        # Append remaining keys to ensure nodes in cycles are still traversed.
+        ordered_starts = roots + [
+            class_id for class_id in class_hierarchy if class_id not in set(roots)
+        ]
+        queue: deque[str] = deque(ordered_starts)
         visited: set[str] = set()
 
         while queue:
             current_class_id = queue.popleft()
-
             if current_class_id in visited:
                 continue
             visited.add(current_class_id)
 
             class_structure = class_structures.get(current_class_id)
-            if class_structure is None:
+            if class_structure is not None:
+                yield from _search_single_class(
+                    current_class_id,
+                    class_structure,
+                    structures,
+                    params,
+                    structure_cache,
+                )
+                searched_classes.add(current_class_id)
+            else:
                 logger.debug(f"No SMARTS pattern for class: {current_class_id}")
-                continue
 
-            yield from _search_single_class(
-                current_class_id,
-                class_structure,
-                structures,
-                params,
-            )
-            searched_classes.add(current_class_id)
-
-            # Add children to queue
+            # Always enqueue children even when parent has no SMARTS pattern.
             for child_class in class_hierarchy.get(current_class_id, []):
                 if child_class not in visited and child_class not in searched_classes:
                     queue.append(child_class)
 
-    # Phase 2: Search remaining non-hierarchical classes
-    for class_dict in classes:
-        for class_id, class_structure_list in class_dict.items():
-            # Skip if already searched or is a child in hierarchy
-            if class_id in searched_classes:
-                continue
-            if class_hierarchy and class_id in class_hierarchy:
-                continue
-
-            yield from _search_single_class(
-                class_id,
-                class_structure_list,
-                structures,
-                params,
-            )
+    # Phase 2: Search remaining non-hierarchical classes (no duplicate searches).
+    for class_id, class_structure_list in class_structures.items():
+        if class_id in searched_classes:
+            continue
+        yield from _search_single_class(
+            class_id,
+            class_structure_list,
+            structures,
+            params,
+            structure_cache,
+        )
+        searched_classes.add(class_id)
 
 
 def tqdm_bfs_search_classes_generator(
     classes: list[ClassDict],
-    structures: list[Mol],
+    structures: list[Mol] | rdSubstructLibrary.SubstructLibrary,
     params: SubstructMatchParameters,
     class_hierarchy: ClassHierarchy | None = None,
 ) -> Generator[MatchResult]:
     """BFS search with tqdm progress bar.
 
-        Wraps :func:`bfs_search_classes_generator` with a tqdm progress indicator.
+    Wraps :func:`bfs_search_classes_generator` with a tqdm progress indicator.
 
     Parameters
     ----------
     classes : list[ClassDict]
         List of dicts mapping class IDs to SMARTS patterns.
-    structures : list[Mol]
-        RDKit Mol objects to classify.
+    structures : list[Mol] | rdSubstructLibrary.SubstructLibrary
+        RDKit Mol objects or SubstructLibrary to classify.
     params : SubstructMatchParameters
         Parameters forwarded to RDKit substructure matching.
     class_hierarchy : ClassHierarchy | None
@@ -186,22 +177,20 @@ if __name__ == "__main__":
     from smartclass.io import load_pkg_chemical_hierarchy, load_pkg_classes
     from smartclass.resources.chembl import load_latest_chembl
 
-    # Load classes
     c = load_pkg_classes()
-    classes: list = [dict(c.iter_rows())]
+    classes_dict: ClassDict = {}
+    for row in c.iter_rows():
+        if row[0] is not None and row[1] is not None:
+            classes_dict.setdefault(row[0], []).append(row[1])
+    classes = [classes_dict]
 
-    # Load class hierarchy
     class_hierarchy = load_pkg_chemical_hierarchy()
-
-    # Load the ChEMBL library
     structures = load_latest_chembl()
 
-    # Use generic matches
     params = SubstructMatchParameters()
     params.maxMatches = 100
     params.useGenericMatchers = True
 
-    # Perform BFS search
     results_bfs = list(
         bfs_search_classes_generator(
             classes=classes,

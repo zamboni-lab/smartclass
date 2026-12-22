@@ -23,12 +23,14 @@ def canonicalize_smarts(smarts: str, return_mapping: bool = False) -> str | None
     smarts : str
         SMARTS string to canonicalize.
     return_mapping : bool
-        Whether to return the atom mapping alongside the canonical SMARTS. Default is False.
+        If True, embed inline atom-map numbers in the returned SMARTS string.
+        Default is False.
 
     Returns
     -------
     str | None
-        Canonical SMARTS string (with atom mapping if requested), or ``None`` on failure.
+        Canonical SMARTS string (with inline atom-map numbers if requested),
+        or ``None`` on failure.
     """
     try:
         return cast(str | None, canon_smarts(smarts, return_mapping))
@@ -44,14 +46,13 @@ if __name__ == "__main__":
         "[CX3](=O)[OX1H0-,OX2H1]",
         "[CX3](=[OX1])[OX2][CX3](=[OX1])",
         "[N&H2&+0:4]-[C&H1&+0:2](-[C&H2&+0:8])-[O&H1&+0:3]",
-        "INVALID_SMARTS",  # For testing error handling
+        "INVALID_SMARTS",
     ]
 
     for smarts in test_smarts:
-        print("Original:", smarts)
-        print("Canonical:", canonicalize_smarts(smarts))
-        print(
-            "Canonical with mapping:",
+        logger.info("Original: %s", smarts)
+        logger.info("Canonical: %s", canonicalize_smarts(smarts))
+        logger.info(
+            "Canonical with mapping: %s",
             canonicalize_smarts(smarts, return_mapping=True),
         )
-        print()

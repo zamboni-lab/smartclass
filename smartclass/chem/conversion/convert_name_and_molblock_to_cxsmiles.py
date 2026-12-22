@@ -30,10 +30,8 @@ def convert_name_and_molblock_to_cxsmiles(
         is ``None`` if the MOL block could not be parsed.
     """
     structure_name, structure_mol = args
-
     structure = convert_molblock_to_mol(structure_mol)
 
-    # Check if structure parsing was successful
     if structure is not None:
         cxsmiles = convert_mol_to_cxsmiles(structure)
     else:
@@ -43,18 +41,20 @@ def convert_name_and_molblock_to_cxsmiles(
     return structure_name, cxsmiles
 
 
-# Example usage:
 if __name__ == "__main__":
     structure_name = "Example structure"
     structure_mol = """
-    ExampleMolecule
-    Marvin  11280415412D
+ExampleMolecule
+  RDKit          2D
 
-  4  3  0  0  0  0            999 V2000
-    0.0000    0.0000    0.0000 C   0  0  0  0  0  0
-    1.0000    0.0000    0.0000 C   0  0  0  0  0  0
-    0.5000    0.8660    0.0000 H   0  0  0  0  0  0
-    0.5000   -0.8660    0.0000 H   0  0  0  0  0  0
+  4  3  0  0  0  0  0  0  0  0999 V2000
+    0.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+    1.0000    0.0000    0.0000 C   0  0  0  0  0  0  0  0  0  0  0  0
+    0.5000    0.8660    0.0000 H   0  0  0  0  0  0  0  0  0  0  0  0
+    0.5000   -0.8660    0.0000 H   0  0  0  0  0  0  0  0  0  0  0  0
+  1  2  1  0
+  1  3  1  0
+  1  4  1  0
 M  END
 """
     result = convert_name_and_molblock_to_cxsmiles((structure_name, structure_mol))

@@ -1,81 +1,99 @@
-"""Smartclass classifies structures using SMARTS.chem."""
+"""Chemical operations: classification, conversion, helpers, and similarity."""
 
 from __future__ import annotations
 
-# from smartclass.chem.classification import check_classification
 from smartclass.chem.classification import (
-    bfs_search_classes_generator,  # noqa:F401
-    get_class_structures,  # noqa:F401
-    search_class,  # noqa:F401
-    search_classes,  # noqa:F401
+    bfs_search_classes_generator,
+    build_filter_catalog,
+    check_classification,
+    classify_mols,
+    export_classification_results,
+    get_class_structures,
+    search_class,
+    search_classes,
+    tqdm_bfs_search_classes_generator,
 )
-from smartclass.chem.conversion.convert_inchi_to_inchikey import (  # noqa:F401
+from smartclass.chem.conversion import (
     convert_inchi_to_inchikey,
-)
-from smartclass.chem.conversion.convert_inchi_to_mass import (
-    convert_inchi_to_mass,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_inchi_to_mol import (
-    convert_inchi_to_mol,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_inchi_to_smiles import (
-    convert_inchi_to_smiles,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_cxsmiles import (
-    convert_mol_to_cxsmiles,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_inchi import (
-    convert_mol_to_inchi,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_inchikey import (
-    convert_mol_to_inchikey,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_smarts import (
-    convert_mol_to_smarts,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_smiles import (
-    convert_mol_to_smiles,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_molblock_to_mol import (
-    convert_molblock_to_mol,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_smarts_to_mol import (
-    convert_smarts_to_mol,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_smiles_to_canonical_smiles import (  # noqa:F401
+    convert_inchi_to_mass,
+    convert_inchi_to_mol,
+    convert_inchi_to_smiles,
+    convert_mol_to_cxsmiles,
+    convert_mol_to_formula,
+    convert_mol_to_inchi,
+    convert_mol_to_inchikey,
+    convert_mol_to_mass,
+    convert_mol_to_smarts,
+    convert_mol_to_smiles,
+    convert_molblock_to_mol,
+    convert_name_and_molblock_to_cxsmiles,
+    convert_smarts_to_mol,
     convert_smiles_to_canonical_smiles,
-)
-from smartclass.chem.conversion.convert_smiles_to_formula import (  # noqa:F401
     convert_smiles_to_formula,
+    convert_smiles_to_inchi,
+    convert_smiles_to_mass,
+    convert_smiles_to_mol,
+    format_mass,
 )
-from smartclass.chem.conversion.convert_smiles_to_inchi import (
-    convert_smiles_to_inchi,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_smiles_to_mass import (
-    convert_smiles_to_mass,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_smiles_to_mol import (
-    convert_smiles_to_mol,  # noqa:F401
-)
-from smartclass.chem.helpers.check_missing_stereochemistry import (  # noqa:F401
+from smartclass.chem.helpers import (
+    canonicalize_smarts,
+    check_layers_from_inchi,
     check_missing_stereochemistry,
-)
-from smartclass.chem.helpers.enumerate_structures import (
-    enumerate_structures,  # noqa:F401
-)
-from smartclass.chem.helpers.fix_inchi_tautomerization import (
-    fix_inchi_tautomerization,  # noqa:F401
-)
-from smartclass.chem.helpers.get_num_atoms_bonds import get_num_atoms_bonds  # noqa:F401
-from smartclass.chem.helpers.get_num_matched_atoms_bonds import (  # noqa:F401
+    check_mol,
+    enumerate_structures,
+    fix_inchi_tautomerization,
+    get_num_atoms_bonds,
     get_num_matched_atoms_bonds,
+    remove_layers_from_inchi,
+    standardize,
 )
-from smartclass.chem.helpers.standardize import standardize  # noqa:F401
-from smartclass.chem.similarity.calculate_mcs import calculate_mcs  # noqa:F401
+from smartclass.chem.similarity import (
+    calculate_mcs,
+    calculate_myopic_mces,
+    calculate_structural_similarity,
+)
 
-# from smartclass.chem.complexity import *
-
-
-# from smartclass.chem.similarity import calculate_myopic_mces
-# from smartclass.chem.similarity import calculate_structural_similarity
-# from smartclass.chem.similarity import measure_mhfp
+__all__ = [
+    "bfs_search_classes_generator",
+    "build_filter_catalog",
+    "calculate_mcs",
+    "calculate_myopic_mces",
+    "calculate_structural_similarity",
+    "canonicalize_smarts",
+    "check_classification",
+    "check_layers_from_inchi",
+    "check_missing_stereochemistry",
+    "check_mol",
+    "classify_mols",
+    "convert_inchi_to_inchikey",
+    "convert_inchi_to_mass",
+    "convert_inchi_to_mol",
+    "convert_inchi_to_smiles",
+    "convert_mol_to_cxsmiles",
+    "convert_mol_to_formula",
+    "convert_mol_to_inchi",
+    "convert_mol_to_inchikey",
+    "convert_mol_to_mass",
+    "convert_mol_to_smarts",
+    "convert_mol_to_smiles",
+    "convert_molblock_to_mol",
+    "convert_name_and_molblock_to_cxsmiles",
+    "convert_smarts_to_mol",
+    "convert_smiles_to_canonical_smiles",
+    "convert_smiles_to_formula",
+    "convert_smiles_to_inchi",
+    "convert_smiles_to_mass",
+    "convert_smiles_to_mol",
+    "enumerate_structures",
+    "export_classification_results",
+    "fix_inchi_tautomerization",
+    "format_mass",
+    "get_class_structures",
+    "get_num_atoms_bonds",
+    "get_num_matched_atoms_bonds",
+    "remove_layers_from_inchi",
+    "search_class",
+    "search_classes",
+    "standardize",
+    "tqdm_bfs_search_classes_generator",
+]

@@ -9,17 +9,20 @@ __all__ = [
 ]
 
 
-def convert_mol_to_smiles(mol: Mol) -> str:
+def convert_mol_to_smiles(mol: Mol | None) -> str | None:
     """Convert a structure MOL to SMILES.
 
     Parameters
     ----------
-    mol : Mol
-        MOL.
+    mol : Mol | None
+        RDKit Mol object.
 
     Returns
     -------
-    str
-        SMILES.
+    str | None
+        SMILES string, or ``None`` if ``mol`` is ``None`` or conversion fails.
     """
-    return MolToSmiles(mol)
+    if mol is None:
+        return None
+    result = MolToSmiles(mol)
+    return result or None

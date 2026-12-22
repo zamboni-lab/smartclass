@@ -1,4 +1,4 @@
-"""Convert a structure MOL to formula."""
+"""Convert a structure MOL to molecular formula."""
 
 from __future__ import annotations
 
@@ -10,17 +10,20 @@ __all__ = [
 ]
 
 
-def convert_mol_to_formula(mol: Mol) -> str:
-    """Convert a structure MOL to formula.
+def convert_mol_to_formula(mol: Mol | None) -> str | None:
+    """Convert a structure MOL to molecular formula.
 
     Parameters
     ----------
-    mol : Mol
-        MOL.
+    mol : Mol | None
+        RDKit Mol object.
 
     Returns
     -------
-    str
-        A formula.
+    str | None
+        Molecular formula string, or ``None`` if ``mol`` is ``None`` or conversion fails.
     """
-    return CalcMolFormula(mol)
+    if mol is None:
+        return None
+    result = CalcMolFormula(mol)
+    return result or None

@@ -1,3 +1,3 @@
-"""Smartclass classifies structures using SMARTS.chem.complexity."""
+"""Chemical complexity utilities (reserved placeholder)."""
 
-# from smartclass.chem.complexity import *
+from __future__ import annotations

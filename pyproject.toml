@@ -85,6 +85,18 @@ skip_empty = true
 branch = true
 source = ["smartclass"]
 
+[tool.mutmut]
+source_paths = ["smartclass"]
+also_copy = ["smartclass/data"]
+pytest_add_cli_args_test_selection = ["tests/"]
+process_isolation = "forkserver"
+forkserver_warmup = "none"
+timeout_constant = 5.0
+do_not_mutate = [
+  "smartclass/chem/similarity/measure_mhfp.py",
+  "smartclass/__main__.py",
+]
+
 # Pyright / basedpyright configuration.
 # Scopes type checking to the package (mirroring ty, which ignores
 # unresolved third-party imports such as rdkit/pooch). The generated

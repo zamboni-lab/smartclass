@@ -16,6 +16,7 @@ def transform_inchi_to_mass(
     exact: bool = True,
     decimals: int | None = None,
     include_qualifier: bool = True,
+    include_source_value: bool = True,
 ) -> dict[str, str] | None:
     """Transform an InChI query result into a ``P2067`` mass QuickStatements record.
 
@@ -31,14 +32,17 @@ def transform_inchi_to_mass(
         Optional decimal precision override.
     include_qualifier : bool
         Whether to emit ``qal1013 = Q3297559`` for exact mass. Default is True.
+    include_source_value : bool
+        Whether to emit ``s234`` alongside ``S887``. Default is True.
 
     Returns
     -------
     dict[str, str] | None
         Transformed QuickStatements CSV row, or ``None`` if parsing fails.
     """
+    inchi = result.get("inchi", "")
     mass = convert_inchi_to_mass(
-        result.get("inchi", ""),
+        inchi,
         exact=exact,
         decimals=decimals,
     )
@@ -49,6 +53,8 @@ def transform_inchi_to_mass(
         exact=exact,
         decimals=decimals,
         include_qualifier=include_qualifier,
+        source_value=inchi,
+        include_source_value=include_source_value,
     )
 
 
@@ -56,6 +62,7 @@ def transform_inchi_to_average_mass(
     result: dict,
     *,
     decimals: int | None = None,
+    include_source_value: bool = True,
 ) -> dict[str, str] | None:
     """Transform an InChI query result into an average molecular weight ``P2067`` record.
 
@@ -65,6 +72,8 @@ def transform_inchi_to_average_mass(
         A single query result containing ``structure`` and ``inchi``.
     decimals : int | None
         Optional decimal precision override (defaults to 3).
+    include_source_value : bool
+        Whether to emit ``s234`` alongside ``S887``. Default is True.
 
     Returns
     -------
@@ -76,4 +85,5 @@ def transform_inchi_to_average_mass(
         exact=False,
         decimals=decimals,
         include_qualifier=False,
+        include_source_value=include_source_value,
     )

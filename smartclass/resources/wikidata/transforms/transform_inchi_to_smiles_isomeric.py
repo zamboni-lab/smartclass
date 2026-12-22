@@ -8,15 +8,21 @@ from smartclass.chem.conversion.convert_inchi_to_smiles import convert_inchi_to_
 from smartclass.chem.helpers.fix_inchi_tautomerization import fix_inchi_tautomerization
 from smartclass.resources.wikidata.transforms._mass import (
     HEURISTIC_INCHI_QID,
+    build_heuristic_reference,
     strip_wikidata_prefix,
 )
 
 _ISOMERIC_MARKER = re.compile(r"[@/\\]|\[\d")
 
 
-def transform_inchi_to_smiles_isomeric(result: dict) -> dict | None:
+def transform_inchi_to_smiles_isomeric(
+    result: dict,
+    *,
+    include_source_value: bool = True,
+) -> dict | None:
     """Transform InChI to an isomeric SMILES ``P2017`` record (including isotopes)."""
-    smiles = convert_inchi_to_smiles(result.get("inchi", ""))
+    inchi = result.get("inchi", "")
+    smiles = convert_inchi_to_smiles(inchi)
     if not smiles:
         return None
     smiles = fix_inchi_tautomerization(smiles, isomeric=True)
@@ -25,5 +31,9 @@ def transform_inchi_to_smiles_isomeric(result: dict) -> dict | None:
     return {
         "qid": strip_wikidata_prefix(result.get("structure")),
         "P2017": '"' + smiles + '"',
-        "S887": HEURISTIC_INCHI_QID,
+        **build_heuristic_reference(
+            HEURISTIC_INCHI_QID,
+            inchi,
+            include_source_value=include_source_value,
+        ),
     }

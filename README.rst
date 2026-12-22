@@ -1,3 +1,13 @@
+.. raw:: html
+
+   <p align="center">
+     <picture>
+       <source media="(prefers-color-scheme: dark)" srcset="docs/assets/smartclass-lockup-dark-transparent.svg">
+       <source media="(prefers-color-scheme: light)" srcset="docs/assets/smartclass-lockup-light-transparent.svg">
+       <img src="docs/assets/smartclass-lockup-light-transparent.svg" alt="smartclass logo" height="96">
+     </picture>
+   </p>
+
 Smartclass
 ==========
 Smartclass classifies structures using SMARTS.
@@ -93,6 +103,8 @@ Generic maintenance
     uv run smartclass querywikidata -q smartclass/data/queries/maintenance_smiles_canonical_no_formula.rq -t transform_smiles_to_formula -o scratch/formulas_canonical.csv
     uv run smartclass querywikidata -q smartclass/data/queries/maintenance_no_smiles_isomeric_no_mass.rq -t transform_inchi_to_mass -o scratch/masses_inchi.csv
     uv run smartclass querywikidata -q smartclass/data/queries/maintenance_smiles_isomeric_no_mass.rq -t transform_smiles_to_mass -o scratch/masses_isomeric.csv
+    uv run smartclass querywikidata -q smartclass/data/queries/maintenance_no_smiles_isomeric_no_mass.rq -t transform_inchi_to_average_mass -o scratch/average_masses_inchi.csv
+    uv run smartclass querywikidata -q smartclass/data/queries/maintenance_smiles_isomeric_no_mass.rq -t transform_smiles_to_average_mass -o scratch/average_masses_isomeric.csv
     uv run smartclass querywikidata -q smartclass/data/queries/maintenance_smiles_isomeric_no_inchi.rq -t transform_smiles_to_inchi -o scratch/inchis_isomeric.csv
     uv run smartclass querywikidata -q smartclass/data/queries/maintenance_isomeric_smiles_inchi_no_stereo.rq -t transform_smiles_to_inchi -o scratch/incorrect_inchis.csv
     uv run smartclass querywikidata -q smartclass/data/queries/maintenance_smiles_isomeric_no_formula.rq -t transform_smiles_to_formula -o scratch/formulas_isomeric.csv
@@ -138,7 +150,7 @@ Add stereoisomers pairs
 .. code-block:: sh
 
     uv run smartclass querywikidata -q smartclass/data/queries/chemical_entities_inchi.rq -o scratch/wikidata_chemical_entities_inchis.tsv
-    uv run smartclass querywikidata -q smartclass/data/queries/chemicals_stereosiomer_of.rq -o scratch/wikidata_chemicals_stereoisomer_of.tsv
+    uv run smartclass querywikidata -q smartclass/data/queries/chemicals_stereoisomer_of.rq -o scratch/wikidata_chemicals_stereoisomer_of.tsv
     uv run python3 notebooks/pair_stereoisomers.py
 
 🖥 Command Line Interface

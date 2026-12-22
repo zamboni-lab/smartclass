@@ -6,6 +6,7 @@ from collections.abc import Callable
 
 from tqdm import tqdm
 
+from smartclass.config import get_config
 from smartclass.helpers import get_request, read_query
 from smartclass.io import export_results
 from smartclass.logging import get_logger
@@ -14,6 +15,7 @@ from smartclass.resources.wikidata.transforms import (
     transform_entities_to_stereoisomers,
     transform_formula_to_formula,
     transform_inchi_mass_to_inchi_mass,
+    transform_inchi_to_average_mass,
     transform_inchi_to_inchikey,
     transform_inchi_to_mass,
     transform_inchi_to_smiles_canonical,
@@ -23,6 +25,7 @@ from smartclass.resources.wikidata.transforms import (
     transform_smiles_i_to_smiles_i,
     transform_smiles_i_to_smiles_i_tauto,
     transform_smiles_mass_to_smiles_mass,
+    transform_smiles_to_average_mass,
     transform_smiles_to_formula,
     transform_smiles_to_inchi,
     transform_smiles_to_mass,
@@ -35,10 +38,12 @@ logger = get_logger(__name__)
 
 TRANSFORM_FUNCTIONS: dict[str, Callable] = {
     "check_smiles": check_smiles,
+    "transform_inchi_to_average_mass": transform_inchi_to_average_mass,
     "transform_inchi_to_inchikey": transform_inchi_to_inchikey,
     "transform_inchi_to_mass": transform_inchi_to_mass,
     "transform_inchi_to_smiles_canonical": transform_inchi_to_smiles_canonical,
     "transform_inchi_to_smiles_isomeric": transform_inchi_to_smiles_isomeric,
+    "transform_smiles_to_average_mass": transform_smiles_to_average_mass,
     "transform_smiles_to_formula": transform_smiles_to_formula,
     "transform_smiles_to_inchi": transform_smiles_to_inchi,
     "transform_smiles_to_mass": transform_smiles_to_mass,
@@ -59,26 +64,27 @@ def query_wikidata(
     output: str,
     remove_prefix: bool = True,
     transform: str | None = None,
-    url: str = "https://query.wikidata.org/sparql",
+    url: str | None = None,
 ) -> None:
     """Execute a SPARQL query on Wikidata and export the results.
 
     Parameters
     ----------
     query : str
-        SPARQL query file.
+        SPARQL query file or URL.
     output : str
         Path to the output file where results will be exported.
     remove_prefix : bool
-        True. Default is True.
+        Strip the Wikidata entity URI prefix from result strings. Default is True.
     transform : str | None
-        None. Default is None.
-    url : str
-        Default is 'https://query.wikidata.org/sparql'.
+        Optional transform function name to apply to each row. Default is None.
+    url : str | None
+        SPARQL endpoint URL. Defaults to ``get_config().wikidata_endpoint``.
     """
     query_str = read_query(query)
+    resolved_url = url or get_config().wikidata_endpoint
 
-    results = get_request(url=url, query=query_str)
+    results = get_request(url=resolved_url, query=query_str)
     results = [x for x in results if x is not None]
 
     if remove_prefix:

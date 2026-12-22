@@ -1,6 +1,6 @@
 #+ summary: Which are the structures without isomeric SMILES with InChI but no mass?
 #+ description: Which are the structures without isomeric SMILES with InChI but no mass?
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:
@@ -9,7 +9,7 @@
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 #title: Which are the structures without isomeric SMILES with InChI but no mass?
-SELECT ?structure ?smiles WHERE {
+SELECT ?structure ?inchi WHERE {
     VALUES ?classes {
         wd:Q113145171
         wd:Q59199015

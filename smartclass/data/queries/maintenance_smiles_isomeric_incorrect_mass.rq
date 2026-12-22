@@ -1,20 +1,30 @@
-#+ summary: Which are the structures with SMILES but no mass?
-#+ description: Which are the structures with SMILES but no mass?
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ summary: Which are the structures with isomeric SMILES whose mass could be wrong?
+#+ description: Which are the structures with isomeric SMILES whose mass could be wrong?
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:
 #+   - Maintenance
 
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+PREFIX psv: <http://www.wikidata.org/prop/statement/value/>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-#title: Which are the structures with SMILES but no mass?
-SELECT ?structure ?smiles ?mass WHERE {
+PREFIX wikibase: <http://wikiba.se/ontology#>
+#title: Which are the structures with isomeric SMILES whose mass could be wrong?
+SELECT ?structure ?smiles ?mass ?unit ?lower ?upper ?criterion WHERE {
     VALUES ?classes {
         wd:Q113145171
         wd:Q59199015
     }
     ?structure wdt:P2017 ?smiles.
     ?structure wdt:P31 ?classes.
-    ?structure wdt:P2067 ?mass.
+    ?structure p:P2067 ?stmt.
+    ?stmt psv:P2067 ?val.
+    ?val wikibase:quantityAmount ?mass;
+         wikibase:quantityUnit ?unit.
+    OPTIONAL { ?val wikibase:quantityLowerBound ?lower. }
+    OPTIONAL { ?val wikibase:quantityUpperBound ?upper. }
+    OPTIONAL { ?stmt pq:P1013 ?criterion. }
 }

@@ -1,0 +1,20 @@
+#+ summary: Chemical classes with general formula (P1673)
+#+ description: Chemical classes with general formula (P1673) for human auditing
+#+ endpoint: https://query.wikidata.org/sparql
+#+ pagination: 100
+#+ method: GET
+#+ tags:
+#+   - Chemical classes
+
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+#title: Chemical classes with general formula (P1673)
+SELECT ?class ?classLabel ?general_formula ?smarts ?cxsmiles WHERE {
+    ?class wdt:P1673 ?general_formula.
+    OPTIONAL { ?class wdt:P8533 ?smarts. }
+    OPTIONAL { ?class wdt:P10718 ?cxsmiles. }
+    OPTIONAL {
+        ?class rdfs:label ?classLabel.
+        FILTER(LANG(?classLabel) = "en")
+    }
+}

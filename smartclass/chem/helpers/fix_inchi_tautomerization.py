@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from typing import cast
+
 from rdkit import Chem
 from rdkit.Chem import rdChemReactions
 
@@ -81,7 +83,10 @@ _RAW_TRANSFORMATIONS: tuple[tuple[str, str, str], ...] = (
 )
 
 _COMPILED_TRANSFORMATIONS = tuple(
-    (Chem.MolFromSmarts(smarts), rdChemReactions.ReactionFromSmarts(reaction))
+    (
+        cast(Chem.Mol, Chem.MolFromSmarts(smarts)),
+        rdChemReactions.ReactionFromSmarts(reaction),
+    )
     for _, smarts, reaction in _RAW_TRANSFORMATIONS
 )
 
@@ -125,7 +130,7 @@ def fix_inchi_tautomerization(
     for _ in range(max_iter):
         changed = False
         for target, rxn in _COMPILED_TRANSFORMATIONS:
-            if target is None or not mol.HasSubstructMatch(target):
+            if not mol.HasSubstructMatch(target):
                 continue
             products = rxn.RunReactants((mol,))
             if not products or not products[0]:

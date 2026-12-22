@@ -117,7 +117,7 @@ def bfs_search_classes_generator(
 
             # Always enqueue children even when parent has no SMARTS pattern.
             for child_class in class_hierarchy.get(current_class_id, []):
-                if child_class not in visited and child_class not in searched_classes:
+                if child_class not in visited:
                     queue.append(child_class)
 
     # Phase 2: Search remaining non-hierarchical classes (no duplicate searches).

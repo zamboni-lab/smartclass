@@ -288,15 +288,13 @@ def search_classes(
     ordered_smiles: dict[str, None] = {}
     if input_smiles:
         for smi in load_smiles(input=input_smiles):
-            if isinstance(smi, str):
-                ordered_smiles.setdefault(smi, None)
+            ordered_smiles.setdefault(smi, None)
     if smiles:
         if isinstance(smiles, str):
             ordered_smiles.setdefault(smiles, None)
         else:
             for smi in smiles:
-                if isinstance(smi, str):
-                    ordered_smiles.setdefault(smi, None)
+                ordered_smiles.setdefault(smi, None)
 
     structures: list[Mol] | rdSubstructLibrary.SubstructLibrary = _parse_smiles_to_mols(
         ordered_smiles,

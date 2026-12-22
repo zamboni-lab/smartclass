@@ -74,7 +74,7 @@ def get_request(
 
     attempt = 0
 
-    while attempt < max_retries:
+    while True:
         response = None
         try:
             response = requests.get(
@@ -140,5 +140,3 @@ def get_request(
                     status_code=status_code,
                     reason=str(e),
                 ) from e
-
-    return []

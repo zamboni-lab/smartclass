@@ -370,8 +370,41 @@ class TestExistingDatasetsLotusAndWikidataQuery(unittest.TestCase):
                     tx_rows = list(csv.DictReader(fh, delimiter="\t"))
                 self.assertEqual(
                     tx_rows,
-                    [{"qid": "Q153", "P274": '"C₂H₆O"', "S887": "Q113907573"}],
+                    [
+                        {
+                            "qid": "Q153",
+                            "P274": '"C₂H₆O"',
+                            "S887": "Q113907573",
+                            "s233": '"CCO"',
+                        },
+                    ],
                 )
+
+    def test_bundled_new_sparql_queries_load(self) -> None:
+        """All 6 newly added functional group and general formula queries load cleanly."""
+        import importlib.resources
+
+        from smartclass.helpers.read_query import read_query
+
+        new_queries = [
+            "queries/functional_groups_cxsmiles.rq",
+            "queries/functional_groups_smarts.rq",
+            "queries/functional_groups_smiles_canonical.rq",
+            "queries/functional_groups_smiles_isomeric.rq",
+            "queries/functional_groups_taxonomy.rq",
+            "queries/classes_general_formula.rq",
+        ]
+        for rel_path in new_queries:
+            ref = importlib.resources.files("smartclass.data") / rel_path
+            with importlib.resources.as_file(ref) as path:
+                text = read_query(str(path))
+            self.assertIn("SELECT", text)
+            if "functional_groups_" in rel_path:
+                self.assertIn("Q170409", text)
+                self.assertIn("Q141501897", text)
+                self.assertIn("Q141501962", text)
+            else:
+                self.assertIn("P1673", text)
 
 
 class TestResourcesMutationHardening(unittest.TestCase):
@@ -464,7 +497,9 @@ class TestResourcesMutationHardening(unittest.TestCase):
                 taut_lib.GetFpHolder(),
                 rdSubstructLibrary.TautomerPatternHolder,
             )
-            self.assertTrue(any("Processed 2 molecules" in line for line in logs.output))
+            self.assertTrue(
+                any("Processed 2 molecules" in line for line in logs.output),
+            )
 
             with (
                 patch(

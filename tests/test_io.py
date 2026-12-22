@@ -316,12 +316,18 @@ class TestIOMutationHardening(unittest.TestCase):
                     "smartclass.io.load_json_from_url.pooch.HTTPDownloader",
                 ) as mock_dl_cls,
             ):
-                self.assertEqual(load_json_from_url("https://example.org/ok.json"), {"ok": 1})
+                self.assertEqual(
+                    load_json_from_url("https://example.org/ok.json"),
+                    {"ok": 1},
+                )
                 mock_dl_cls.assert_called_once_with(
                     timeout=cfg.http_timeout,
                     headers={"User-Agent": cfg.user_agent},
                 )
-                self.assertEqual(mock_ret.call_args.kwargs["url"], "https://example.org/ok.json")
+                self.assertEqual(
+                    mock_ret.call_args.kwargs["url"],
+                    "https://example.org/ok.json",
+                )
                 self.assertIsNone(mock_ret.call_args.kwargs["known_hash"])
                 self.assertEqual(
                     mock_ret.call_args.kwargs["path"],
@@ -353,7 +359,10 @@ class TestIOMutationHardening(unittest.TestCase):
 
             # load_external_classes_file: .CSV uppercase, defaults, ragged line
             cls_csv = tmp / "EXT.CSV"
-            cls_csv.write_text("class,structure\nalc,[OX2H],extra_col\n", encoding="utf-8")
+            cls_csv.write_text(
+                "class,structure\nalc,[OX2H],extra_col\n",
+                encoding="utf-8",
+            )
             ext_df = load_external_classes_file(cls_csv)
             self.assertEqual(ext_df.columns, ["class_id", "class_smarts"])
             self.assertEqual(ext_df["class_id"].to_list(), ["alc"])

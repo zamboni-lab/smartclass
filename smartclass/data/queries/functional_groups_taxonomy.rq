@@ -1,0 +1,36 @@
+#+ summary: Functional and chemical groups taxonomy
+#+ description: Functional and chemical groups taxonomy
+#+ endpoint: https://query.wikidata.org/sparql
+#+ pagination: 100
+#+ method: GET
+#+ tags:
+#+   - Functional groups
+
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+#title: Functional and chemical groups taxonomy
+SELECT DISTINCT ?class ?classLabel ?instance ?parent ?parentLabel WHERE {
+    {
+        VALUES ?instance {
+            wd:Q170409 # functional group
+            wd:Q141501897 # type of chemical group
+            wd:Q141501962 # class of chemical groups
+        }
+        ?class wdt:P31 ?instance.
+    }
+    UNION
+    {
+        ?class wdt:P279+ wd:Q170409.
+        BIND(wd:Q170409 AS ?instance)
+    }
+    OPTIONAL { ?class wdt:P279 ?parent. }
+    OPTIONAL {
+        ?class rdfs:label ?classLabel.
+        FILTER(LANG(?classLabel) = "en")
+    }
+    OPTIONAL {
+        ?parent rdfs:label ?parentLabel.
+        FILTER(LANG(?parentLabel) = "en")
+    }
+}

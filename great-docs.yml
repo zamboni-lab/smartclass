@@ -42,10 +42,14 @@ reference:
     desc: Substructure classification and hierarchy traversal
     contents:
       - bfs_search_classes_generator
+      - build_subclass_quickstatements
       - check_classification
+      - classify_classes
       - classify_mols
       - export_classification_results
       - get_class_structures
+      - improve_class_hierarchy
+      - parse_class_pattern
       - search_class
       - search_class.build_filter_catalog
       - search_classes

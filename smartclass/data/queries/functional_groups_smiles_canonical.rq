@@ -1,0 +1,26 @@
+#+ summary: Functional and chemical groups defined by canonical SMILES
+#+ description: Functional and chemical groups defined by canonical SMILES
+#+ endpoint: https://query.wikidata.org/sparql
+#+ pagination: 100
+#+ method: GET
+#+ tags:
+#+   - Functional groups
+
+PREFIX wd: <http://www.wikidata.org/entity/>
+PREFIX wdt: <http://www.wikidata.org/prop/direct/>
+#title: Functional and chemical groups defined by canonical SMILES
+SELECT DISTINCT ?class ?structure WHERE {
+    {
+        VALUES ?instance {
+            wd:Q170409 # functional group
+            wd:Q141501897 # type of chemical group
+            wd:Q141501962 # class of chemical groups
+        }
+        ?class wdt:P31 ?instance.
+    }
+    UNION
+    { ?class wdt:P279+ wd:Q170409. }
+    ?class wdt:P233 ?structure.
+    OPTIONAL { ?class wdt:P2017 ?isomeric. }
+    FILTER(!(BOUND(?isomeric)))
+}

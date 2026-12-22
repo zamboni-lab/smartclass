@@ -7,34 +7,32 @@ from smartclass.chem.conversion.convert_smiles_to_formula import (
 )
 from smartclass.helpers.convert_chemical_formula import convert_chemical_formula
 from smartclass.resources.wikidata.transforms._mass import (
-    HEURISTIC_ISOMERIC_SMILES_QID,
-    HEURISTIC_SMILES_QID,
+    build_heuristic_reference,
+    extract_smiles_input,
     strip_wikidata_prefix,
 )
 
 
-def transform_formula_to_formula(result: dict) -> dict | None:
+def transform_formula_to_formula(
+    result: dict,
+    *,
+    include_source_value: bool = True,
+) -> dict | None:
     """Replace a malformed ``P274`` formula when the normalized formula differs."""
     formula = result.get("formula", "")
-    smiles = (
-        result.get("smiles")
-        or result.get("smiles_isomeric")
-        or result.get("smiles_canonical")
-        or ""
-    )
+    smiles, heuristic = extract_smiles_input(result)
     nf = convert_smiles_to_formula(smiles)
     new_formula = convert_chemical_formula(nf) if nf else None
-    heuristic = (
-        HEURISTIC_ISOMERIC_SMILES_QID
-        if "smiles_isomeric" in result
-        else HEURISTIC_SMILES_QID
-    )
 
     if formula and new_formula and formula != new_formula:
         return {
             "qid": strip_wikidata_prefix(result.get("structure")),
             "-P274": '"' + formula + '"',
             "P274": '"' + new_formula + '"',
-            "S887": heuristic,
+            **build_heuristic_reference(
+                heuristic,
+                smiles,
+                include_source_value=include_source_value,
+            ),
         }
     return None

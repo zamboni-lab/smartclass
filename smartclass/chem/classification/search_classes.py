@@ -16,6 +16,7 @@ from smartclass.chem.classification.bfs_search_classes_generator import (
 )
 from smartclass.chem.conversion.convert_smiles_to_mol import convert_smiles_to_mol
 from smartclass.config import get_config
+from smartclass.exceptions import InvalidInputError
 from smartclass.io import (
     export_results,
     load_external_classes_file,
@@ -148,11 +149,26 @@ def _filter_closest_matches(results: list[dict]) -> list[dict]:
     ]
 
 
+def _normalize_output_suffix(suffix: str | None) -> str:
+    """Validate and normalize an optional filename suffix for exported tables."""
+    cleaned = suffix.strip() if suffix else ""
+    if not cleaned:
+        return ""
+    if "/" in cleaned or "\\" in cleaned:
+        raise InvalidInputError(
+            "output_suffix",
+            suffix,
+            "must not contain path separators",
+        )
+    return cleaned if cleaned.startswith(("_", "-")) else f"_{cleaned}"
+
+
 def export_classification_results(
     results: list[dict],
     output_dir: Path | str | None = None,
     *,
     prefix: str = "results",
+    suffix: str = "",
 ) -> None:
     """Export classification results sorted by class match and structure.
 
@@ -163,8 +179,13 @@ def export_classification_results(
     output_dir : Path | str | None
         Target directory. Uses configured ``output_dir`` when None.
     prefix : str
-        Filename prefix for ``{prefix}_by_class.tsv`` and ``{prefix}_by_structure.tsv``.
+        Filename prefix for ``{prefix}_by_class{suffix}.tsv`` and
+        ``{prefix}_by_structure{suffix}.tsv``.
+    suffix : str
+        Optional suffix appended before ``.tsv`` (leading ``_`` added when
+        absent and not starting with ``_`` or ``-``).
     """
+    normalized_suffix = _normalize_output_suffix(suffix)
     if not results:
         logger.warning("No results to export.")
         return
@@ -175,7 +196,7 @@ def export_classification_results(
 
     results_by_match = sorted(results, key=lambda x: x["matched_ab"], reverse=True)
     export_results(
-        output=str(output_path / f"{prefix}_by_class.tsv"),
+        output=str(output_path / f"{prefix}_by_class{normalized_suffix}.tsv"),
         results=results_by_match,
     )
 
@@ -184,7 +205,7 @@ def export_classification_results(
         key=lambda x: str(x.get("structure_inchikey") or ""),
     )
     export_results(
-        output=str(output_path / f"{prefix}_by_structure.tsv"),
+        output=str(output_path / f"{prefix}_by_structure{normalized_suffix}.tsv"),
         results=results_by_structure,
     )
 
@@ -246,6 +267,7 @@ def search_classes(
     smiles: str | list[str] | None = None,
     export: bool = True,
     output_dir: Path | str | None = None,
+    output_suffix: str = "",
 ) -> list[dict]:
     """Perform substructure search to classify chemical structures.
 
@@ -269,6 +291,8 @@ def search_classes(
         Export results to TSV files when True. Default is True.
     output_dir : Path | str | None
         Target directory for exported TSV files. Default is None.
+    output_suffix : str
+        Optional suffix appended to exported TSV filenames. Default is ``""``.
 
     Returns
     -------
@@ -280,6 +304,7 @@ def search_classes(
     ValueError
         If no structures are provided and ChEMBL fallback fails.
     """
+    normalized_suffix = _normalize_output_suffix(output_suffix)
     if not classes_name_id:
         classes_name_id = "class"
     if not classes_name_smarts:
@@ -328,7 +353,7 @@ def search_classes(
 
     if export and results:
         output_path = Path(output_dir) if output_dir else None
-        export_classification_results(results, output_path)
+        export_classification_results(results, output_path, suffix=normalized_suffix)
 
     logger.info(f"Classification complete. Found {len(results)} matches.")
     return results

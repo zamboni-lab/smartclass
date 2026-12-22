@@ -697,3 +697,39 @@ class TestClassificationMutationHardening(unittest.TestCase):
             self.assertTrue((out_cfg / "results_by_class.tsv").is_file())
             self.assertTrue((out_cfg / "results_by_structure.tsv").is_file())
             reset_config()
+
+            # output_suffix normalization (bare word, leading _, leading -, blank, invalid separator)
+            from smartclass.chem.classification.search_classes import (
+                _normalize_output_suffix,
+            )
+            from smartclass.exceptions import InvalidInputError
+
+            self.assertEqual(_normalize_output_suffix(None), "")
+            self.assertEqual(_normalize_output_suffix(""), "")
+            self.assertEqual(_normalize_output_suffix("   "), "")
+            self.assertEqual(_normalize_output_suffix("v2"), "_v2")
+            self.assertEqual(_normalize_output_suffix("_v2"), "_v2")
+            self.assertEqual(_normalize_output_suffix("-v2"), "-v2")
+            with self.assertRaises(InvalidInputError):
+                _normalize_output_suffix("bad/suffix")
+            with self.assertRaises(InvalidInputError):
+                _normalize_output_suffix("bad\\suffix")
+
+            suff_dir = Path(tmpdir) / "suff_out"
+            search_classes(
+                classes_file=str(cls_tsv),
+                smiles="CCO",
+                output_dir=suff_dir,
+                output_suffix="batch1",
+            )
+            self.assertTrue((suff_dir / "results_by_class_batch1.tsv").is_file())
+            self.assertTrue((suff_dir / "results_by_structure_batch1.tsv").is_file())
+
+            export_classification_results(
+                rows,
+                output_dir=suff_dir,
+                prefix="custom",
+                suffix="-run2",
+            )
+            self.assertTrue((suff_dir / "custom_by_class-run2.tsv").is_file())
+            self.assertTrue((suff_dir / "custom_by_structure-run2.tsv").is_file())

@@ -5,7 +5,6 @@ omit =
     tests/*
     docs/*
     notebooks/*
-    smartclass/cli.py
     smartclass/__main__.py
 
 [report]

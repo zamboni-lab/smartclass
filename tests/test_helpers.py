@@ -498,5 +498,466 @@ class TestIOAndChebiResources(unittest.TestCase):
             self.assertEqual(set(df["ParentName"].to_list()), {"Alcohols", "Water"})
 
 
+class TestRemainingHelpersAndChemHelpers(unittest.TestCase):
+    """Cover remaining helper and chem.helpers edge cases."""
+
+    def test_combine_single_str_sample_negative_and_split_empty(self):
+        """combine_csv_files accepts str; sample_list rejects < 0; split_csv handles empty."""
+        import polars
+
+        from smartclass.helpers.combine_csv_files import combine_csv_files
+        from smartclass.helpers.sample_list import sample_list
+        from smartclass.helpers.split_csv import split_csv
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            src = tmp / "one.tsv"
+            out = tmp / "out.tsv"
+            src.write_text("x\n7\n", encoding="utf-8")
+            combine_csv_files(str(src), str(out))
+            self.assertEqual(polars.read_csv(out, separator="\t")["x"].to_list(), [7])
+
+            empty = tmp / "empty.csv"
+            empty.write_text("", encoding="utf-8")
+            split_dir = tmp / "splits"
+            split_csv(str(empty), str(split_dir))
+            self.assertFalse(list(split_dir.glob("split_*")))
+
+        with self.assertRaises(ValueError):
+            sample_list([1, 2], max_samples=-1)
+
+    def test_convert_classyfire_dict(self):
+        """convert_classyfire_dict extracts non-empty chemont_id entries into nested dir."""
+        import json
+
+        from smartclass.helpers.convert_classyfire_dict import convert_classyfire_dict
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            src = tmp / "cf.json"
+            dst = tmp / "nested" / "ids.txt"
+            src.write_text(
+                json.dumps([
+                    {"chemont_id": "CHEMONTID:0000001"},
+                    {"other": "missing"},
+                    {"chemont_id": ""},
+                    {"chemont_id": "CHEMONTID:0000002"},
+                ]),
+                encoding="utf-8",
+            )
+            convert_classyfire_dict(str(src), str(dst))
+            self.assertEqual(
+                dst.read_text(encoding="utf-8").splitlines(),
+                ["CHEMONTID:0000001", "CHEMONTID:0000002"],
+            )
+
+    def test_get_exact_relationships(self):
+        """get_exact_relationships validates .obo presence and extracts EXACT ChEBI synonyms."""
+        from zipfile import ZipFile
+
+        from smartclass.exceptions import DataLoadingError
+        from smartclass.helpers.get_exact_relationships import get_exact_relationships
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            no_obo = tmp / "no_obo.zip"
+            with ZipFile(no_obo, "w") as zf:
+                zf.writestr("dir/", "")
+                zf.writestr("readme.txt", "hello")
+                zf.writestr("__MACOSX/._ghost.obo", "ignored")
+            with self.assertRaises(DataLoadingError):
+                get_exact_relationships(str(no_obo))
+
+            valid_zip = tmp / "chemont.zip"
+            obo_text = (
+                "format-version: 1.2\n"
+                "\n"
+                "[Term]\n"
+                "id: CHEMONTID:0000001\n"
+                "name: Alcohols\n"
+                'synonym: "ethanol" EXACT ChEBI_TERM [CHEBI:16236]\n'
+                'synonym: "x" EXACT []\n'
+                'synonym: "broad" BROAD ChEBI_TERM [CHEBI:999]\n'
+                "\n"
+                "[Typedef]\n"
+                "id: rel\n"
+                'synonym: "skip" EXACT ChEBI_TERM [CHEBI:123]\n'
+            )
+            with ZipFile(valid_zip, "w") as zf:
+                zf.writestr("chemont.obo", obo_text)
+            self.assertEqual(
+                get_exact_relationships(str(valid_zip)),
+                {"CHEMONTID:0000001": [("ethanol", "16236")]},
+            )
+
+    def test_read_query_local_and_http(self):
+        """read_query reads local files, fetches URLs with User-Agent, and raises DataLoadingError."""
+        import requests_mock
+
+        from smartclass.config import get_config
+        from smartclass.exceptions import DataLoadingError
+        from smartclass.helpers.read_query import read_query
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            rq = tmp / "q.rq"
+            rq.write_text("SELECT * WHERE { ?s ?p ?o }", encoding="utf-8")
+            self.assertEqual(read_query(rq), "SELECT * WHERE { ?s ?p ?o }")
+            self.assertEqual(read_query(str(rq)), "SELECT * WHERE { ?s ?p ?o }")
+
+            with self.assertRaises(DataLoadingError):
+                read_query(tmp / "missing.rq")
+            with self.assertRaises(DataLoadingError):
+                read_query(tmp)
+
+        with requests_mock.Mocker() as mock:
+            mock.get("https://example.org/q.rq", text="SELECT 1", status_code=200)
+            self.assertEqual(read_query("https://example.org/q.rq"), "SELECT 1")
+            assert mock.last_request is not None
+            self.assertEqual(
+                mock.last_request.headers["User-Agent"],
+                get_config().user_agent,
+            )
+
+            mock.get("https://example.org/err.rq", status_code=500)
+            with self.assertRaises(DataLoadingError):
+                read_query("https://example.org/err.rq")
+
+    def test_canonicalize_smarts_check_mol_and_standardize(self):
+        """Cover canonicalize_smarts, check_mol, standardize, and atom/bond helpers."""
+        from typing import Any, cast
+
+        from rdkit import Chem
+
+        from smartclass.chem.helpers.canonicalize_smarts import canonicalize_smarts
+        from smartclass.chem.helpers.check_missing_stereochemistry import (
+            check_missing_stereochemistry,
+        )
+        from smartclass.chem.helpers.check_mol import check_mol
+        from smartclass.chem.helpers.get_num_atoms_bonds import get_num_atoms_bonds
+        from smartclass.chem.helpers.get_num_matched_atoms_bonds import (
+            get_num_matched_atoms_bonds,
+        )
+        from smartclass.chem.helpers.standardize import standardize
+        from smartclass.exceptions import InvalidInputError
+
+        c1 = canonicalize_smarts("[CX4][OX2H]")
+        c2 = canonicalize_smarts("[OX2H][CX4]")
+        self.assertEqual(c1, c2)
+        self.assertEqual(c1, "[O;X2;H1][C;X4]")
+        mapped = canonicalize_smarts("[C:1]-[O:2]", return_mapping=True)
+        self.assertIsNotNone(mapped)
+        with self.assertLogs(
+            "smartclass.chem.helpers.canonicalize_smarts",
+            level="ERROR",
+        ):
+            self.assertIsNone(canonicalize_smarts("INVALID_SMARTS"))
+
+        self.assertIsNone(check_missing_stereochemistry(None))
+        self.assertIsNone(check_missing_stereochemistry(""))
+
+        self.assertEqual(check_mol(None), (None, ["Molecule is None"]))
+        ethanol = Chem.MolFromSmiles("CCO")
+        propanol = Chem.MolFromSmiles("CCCO")
+        propane = Chem.MolFromSmiles("CCC")
+        assert ethanol is not None and propanol is not None and propane is not None
+        self.assertEqual(check_mol(ethanol)[1], [])
+
+        bad_kekule = Chem.MolFromSmiles("c1cccc1", sanitize=False)
+        _, kekule_errs = check_mol(bad_kekule)
+        self.assertTrue(kekule_errs[0].startswith("Kekulization error:"))
+
+        bad_val = Chem.MolFromSmiles("C(C)(C)(C)(C)C", sanitize=False)
+        _, val_errs = check_mol(bad_val)
+        self.assertTrue(val_errs[0].startswith("Sanitization error:"))
+
+        with self.assertRaises(InvalidInputError):
+            get_num_atoms_bonds(cast(Any, None))
+        with self.assertRaises(InvalidInputError):
+            get_num_matched_atoms_bonds(None, ethanol)
+        with self.assertRaises(InvalidInputError):
+            get_num_matched_atoms_bonds(ethanol, None)
+        self.assertEqual(get_num_matched_atoms_bonds(ethanol, propanol), 5)
+        self.assertEqual(get_num_matched_atoms_bonds(ethanol, propane, timeout=5), 5)
+
+        self.assertIsNone(standardize(None))
+        self.assertIsNone(standardize(""))
+        self.assertEqual(standardize("OCC"), "CCO")
+        self.assertEqual(standardize("O=N(=O)c1ccccc1"), "O=[N+]([O-])c1ccccc1")
+        self.assertIsNone(standardize("INVALID_SMILES"))
+
+    def test_enumerate_structures_and_tautomer_edge_cases(self):
+        """Cover S-group/variation enumeration failures and tautomerization guards."""
+        from unittest.mock import patch
+
+        from rdkit import Chem
+
+        from smartclass.chem.helpers.enumerate_structures import enumerate_structures
+        from smartclass.chem.helpers.fix_inchi_tautomerization import (
+            fix_inchi_tautomerization,
+        )
+
+        sru_mol = Chem.MolFromSmiles("CC |Sg:n:0,1:n:ht|")
+        assert sru_mol is not None
+        with self.assertLogs(
+            "smartclass.chem.helpers.enumerate_structures",
+            level="WARNING",
+        ):
+            self.assertEqual(enumerate_structures(sru_mol), [sru_mol])
+
+        bad_var_mol = Chem.MolFromSmiles("c1ccccc1.C* |m:7:0.1.2.3.4.5|")
+        assert bad_var_mol is not None
+        bad_var_mol.GetBondWithIdx(5).SetProp("_MolFileBondEndPts", "(6 1 2 99 4 5 6)")
+        with self.assertLogs(
+            "smartclass.chem.helpers.enumerate_structures",
+            level="DEBUG",
+        ):
+            self.assertEqual(enumerate_structures(bad_var_mol), [bad_var_mol])
+
+        self.assertIsNone(fix_inchi_tautomerization(None))
+        self.assertIsNone(fix_inchi_tautomerization(""))
+        self.assertEqual(fix_inchi_tautomerization("C=CO.[Na+]"), "C=CO.[Na+]")
+        self.assertEqual(fix_inchi_tautomerization("[13CH2]=CO"), "[13CH2]=CO")
+        self.assertEqual(fix_inchi_tautomerization("INVALID_SMILES"), "INVALID_SMILES")
+        self.assertEqual(
+            fix_inchi_tautomerization("C=C(O)CCC=CO", max_iter=1),
+            "CC(=O)CCC=CO",
+        )
+        # 4-coordinate iminol matches target SMARTS but not CD3 reaction reactant
+        self.assertEqual(
+            fix_inchi_tautomerization("N=C(O)(C)->[Fe]"),
+            "N=C(O)(C)->[Fe]",
+        )
+        with patch(
+            "smartclass.chem.helpers.fix_inchi_tautomerization.Chem.SanitizeMol",
+            side_effect=ValueError("bad valence"),
+        ):
+            self.assertEqual(fix_inchi_tautomerization("OC=N"), "OC=N")
+
+
+class TestHelpersMutationHardening(unittest.TestCase):
+    """Kill mutation survivors in helpers and chem.helpers."""
+
+    def test_download_file_size_boundary_and_pooch_kwargs(self) -> None:
+        """0-byte file re-downloads; 1-byte file skips; pooch kwargs and NetworkError attrs checked."""
+        from unittest.mock import patch
+
+        from requests.exceptions import RequestException
+
+        from smartclass.config import get_config
+        from smartclass.exceptions import NetworkError
+        from smartclass.helpers.download_file_if_not_exists import (
+            download_file_if_not_exists,
+        )
+
+        cfg = get_config()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            one_byte = tmp / "one.bin"
+            one_byte.write_bytes(b"x")
+            with patch(
+                "smartclass.helpers.download_file_if_not_exists.pooch.retrieve",
+            ) as mock_ret:
+                download_file_if_not_exists("https://example.org/a", str(one_byte))
+                mock_ret.assert_not_called()
+
+            zero_byte = tmp / "zero.bin"
+            zero_byte.write_bytes(b"")
+            nested = tmp / "a" / "b" / "file.bin"
+            with (
+                patch(
+                    "smartclass.helpers.download_file_if_not_exists.pooch.retrieve",
+                    return_value=str(zero_byte),
+                ) as mock_ret,
+                patch(
+                    "smartclass.helpers.download_file_if_not_exists.pooch.HTTPDownloader",
+                ) as mock_dl_cls,
+            ):
+                download_file_if_not_exists(
+                    "https://example.org/z",
+                    str(zero_byte),
+                    known_hash="sha256:abc",
+                )
+                mock_dl_cls.assert_called_once_with(
+                    timeout=cfg.http_timeout,
+                    headers={"User-Agent": cfg.user_agent},
+                )
+                self.assertEqual(
+                    mock_ret.call_args.kwargs["url"],
+                    "https://example.org/z",
+                )
+                self.assertEqual(mock_ret.call_args.kwargs["known_hash"], "sha256:abc")
+                self.assertEqual(mock_ret.call_args.kwargs["fname"], "zero.bin")
+                self.assertEqual(mock_ret.call_args.kwargs["path"], str(tmp))
+
+                download_file_if_not_exists("https://example.org/n", str(nested))
+                download_file_if_not_exists("https://example.org/n", str(nested))
+                self.assertTrue(nested.parent.is_dir())
+
+            with (
+                patch(
+                    "smartclass.helpers.download_file_if_not_exists.pooch.retrieve",
+                    side_effect=RequestException("drop"),
+                ),
+                self.assertRaises(NetworkError) as ctx,
+            ):
+                download_file_if_not_exists(
+                    "https://example.org/fail",
+                    str(tmp / "f.bin"),
+                )
+            self.assertEqual(ctx.exception.url, "https://example.org/fail")
+            self.assertIn("drop", str(ctx.exception))
+
+    def test_combine_split_relationships_sample_and_formula(self) -> None:
+        """Verify separators, diagonal_relaxed concat, split TSV/min=1, OBO outside Term, and formula join."""
+        from unittest.mock import patch
+        from zipfile import ZipFile
+
+        import polars
+
+        from smartclass.config import get_config
+        from smartclass.exceptions import DataLoadingError
+        from smartclass.helpers.combine_csv_files import combine_csv_files
+        from smartclass.helpers.convert_chemical_formula import convert_chemical_formula
+        from smartclass.helpers.get_exact_relationships import get_exact_relationships
+        from smartclass.helpers.read_query import read_query
+        from smartclass.helpers.sample_list import sample_list
+        from smartclass.helpers.split_csv import split_csv
+
+        self.assertEqual(sample_list([1, 2], max_samples=0), [])
+        self.assertEqual(convert_chemical_formula("Fe+12"), "Fe¹²⁺")
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            f1 = tmp / "F1.CSV"
+            f2 = tmp / "f2.csv"
+            out_tsv = tmp / "x" / "y" / "combined.tsv"
+            f1.write_text("a,b\n1,2\n", encoding="utf-8")
+            f2.write_text("a,c\n3,4\n", encoding="utf-8")
+            combine_csv_files([str(f1), str(f2)], str(out_tsv))
+            combine_csv_files([str(f1), str(f2)], str(out_tsv))
+            df = polars.read_csv(out_tsv, separator="\t")
+            self.assertEqual(set(df.columns), {"a", "b", "c"})
+            self.assertEqual(len(df), 2)
+
+            # Empty input error mentions input_files
+            with self.assertRaises(ValueError) as ctx_empty:
+                combine_csv_files([], str(tmp / "e.tsv"))
+            self.assertIn("input_files", str(ctx_empty.exception))
+
+            # split_csv with TSV delimiter and lines_per_file=1
+            tsv_in = tmp / "in.tsv"
+            tsv_in.write_text("a\tb\n1\t2\n3\t4\n", encoding="utf-8")
+            split_dir = tmp / "s_out"
+            split_csv(str(tsv_in), str(split_dir), lines_per_file=1, delimiter="\t")
+            split_csv(str(tsv_in), str(split_dir), lines_per_file=1, delimiter="\t")
+            self.assertEqual(
+                (split_dir / "split_1.tsv").read_text(encoding="utf-8").splitlines(),
+                ["a\tb", "1\t2"],
+            )
+            self.assertEqual(
+                (split_dir / "split_2.tsv").read_text(encoding="utf-8").splitlines(),
+                ["a\tb", "3\t4"],
+            )
+            with self.assertRaises(ValueError) as ctx_lpf:
+                split_csv(str(tsv_in), str(split_dir), lines_per_file=0)
+            self.assertIn("lines_per_file", str(ctx_lpf.exception))
+
+            # get_exact_relationships ignores synonym outside [Term] and splits id once
+            zpath = tmp / "edge.zip"
+            obo = (
+                'synonym: "orphan" EXACT ChEBI_TERM [CHEBI:1]\n'
+                "[Term]\n"
+                "id: CHEMONTID:0000007: extra\n"
+                'synonym: "water" EXACT ChEBI_TERM [CHEBI:15377]\n'
+            )
+            with ZipFile(zpath, "w") as zf:
+                zf.writestr("edge.obo", obo)
+            self.assertEqual(
+                get_exact_relationships(str(zpath)),
+                {"CHEMONTID:0000007: extra": [("water", "15377")]},
+            )
+
+            no_obo = tmp / "none.zip"
+            with ZipFile(no_obo, "w") as zf:
+                zf.writestr("a.txt", "x")
+            with self.assertRaises(DataLoadingError) as ctx_no_obo:
+                get_exact_relationships(str(no_obo))
+            self.assertEqual(ctx_no_obo.exception.source, str(no_obo))
+            self.assertIn(".obo", str(ctx_no_obo.exception))
+
+        # read_query forwards timeout=config.http_timeout
+        import requests_mock
+
+        with (
+            requests_mock.Mocker() as mock,
+            patch(
+                "smartclass.helpers.read_query.requests.get",
+                wraps=__import__("requests").get,
+            ) as spy_get,
+        ):
+            mock.get("http://example.org/q.rq", text="SELECT 1")
+            self.assertEqual(read_query("http://example.org/q.rq"), "SELECT 1")
+            self.assertEqual(
+                spy_get.call_args.kwargs["timeout"],
+                get_config().http_timeout,
+            )
+
+    def test_chem_helpers_mutation_hardening(self) -> None:
+        """Verify query feature props, CompareAny bond matching, stereo defaults, and error attrs."""
+        from typing import Any, cast
+
+        from rdkit import Chem
+
+        from smartclass.chem.helpers.canonicalize_smarts import canonicalize_smarts
+        from smartclass.chem.helpers.enumerate_structures import (
+            _has_query_enumeration_features,
+        )
+        from smartclass.chem.helpers.fix_inchi_tautomerization import (
+            fix_inchi_tautomerization,
+        )
+        from smartclass.chem.helpers.get_num_atoms_bonds import get_num_atoms_bonds
+        from smartclass.chem.helpers.get_num_matched_atoms_bonds import (
+            get_num_matched_atoms_bonds,
+        )
+        from smartclass.exceptions import InvalidInputError
+
+        # Default return_mapping=False returns str, not tuple
+        self.assertIsInstance(canonicalize_smarts("[CX4][OX2H]"), str)
+
+        # _has_query_enumeration_features checks _MolFileRLabel OR atomLabel
+        m_r = Chem.MolFromSmiles("C*")
+        m_l = Chem.MolFromSmiles("C*")
+        m_plain = Chem.MolFromSmiles("CC")
+        assert m_r is not None and m_l is not None and m_plain is not None
+        m_r.GetAtomWithIdx(1).SetProp("_MolFileRLabel", "1")
+        m_l.GetAtomWithIdx(1).SetProp("atomLabel", "R1")
+        self.assertTrue(_has_query_enumeration_features(m_r))
+        self.assertTrue(_has_query_enumeration_features(m_l))
+        self.assertFalse(_has_query_enumeration_features(m_plain))
+
+        # Chiral iminol preserves @ with default isomeric=True
+        taut = fix_inchi_tautomerization("OC(=N)C[C@H](C)O")
+        assert taut is not None
+        self.assertIn("@", taut)
+        self.assertIn("=O", taut)
+
+        # CompareAny matches C=C and CC as 2 atoms + 1 bond = 3
+        ethene = Chem.MolFromSmiles("C=C")
+        ethane = Chem.MolFromSmiles("CC")
+        assert ethene is not None and ethane is not None
+        self.assertEqual(get_num_matched_atoms_bonds(ethene, ethane), 3)
+
+        with self.assertRaises(InvalidInputError) as ctx_ab:
+            get_num_atoms_bonds(cast(Any, None))
+        self.assertEqual(ctx_ab.exception.parameter, "mol")
+        self.assertTrue(ctx_ab.exception.reason)
+
+        with self.assertRaises(InvalidInputError) as ctx_mab:
+            get_num_matched_atoms_bonds(None, ethane)
+        self.assertEqual(ctx_mab.exception.parameter, "mol_1/mol_2")
+        self.assertTrue(ctx_mab.exception.reason)
+
+
 if __name__ == "__main__":
     unittest.main()

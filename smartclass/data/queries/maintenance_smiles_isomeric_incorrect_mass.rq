@@ -13,12 +13,12 @@ PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 PREFIX wikibase: <http://wikiba.se/ontology#>
 #title: Which are the structures with isomeric SMILES whose mass could be wrong?
-SELECT ?structure ?smiles ?mass ?unit ?lower ?upper ?criterion WHERE {
+SELECT ?structure ?smiles_isomeric ?mass ?unit ?lower ?upper ?criterion WHERE {
     VALUES ?classes {
         wd:Q113145171
         wd:Q59199015
     }
-    ?structure wdt:P2017 ?smiles.
+    ?structure wdt:P2017 ?smiles_isomeric.
     ?structure wdt:P31 ?classes.
     ?structure p:P2067 ?stmt.
     ?stmt psv:P2067 ?val.

@@ -19,6 +19,7 @@ def transform_inchi_mass_to_inchi_mass(
     include_qualifier: bool = True,
     protect_average_mass: bool = True,
     fix_overprecision: bool = True,
+    include_source_value: bool = True,
 ) -> dict[str, str] | None:
     """Validate and optionally replace a Wikidata ``P2067`` mass using InChI.
 
@@ -42,13 +43,16 @@ def transform_inchi_mass_to_inchi_mass(
     fix_overprecision : bool
         If True, replace overprecise monoisotopic floats (more decimal places
         than ``decimals``) with cleanly rounded values. Default is True.
+    include_source_value : bool
+        Whether to emit ``s234`` alongside ``S887``. Default is True.
 
     Returns
     -------
     dict[str, str] | None
         QuickStatements CSV replacement row, or ``None`` if no change is needed.
     """
-    mol = convert_inchi_to_mol(result.get("inchi", ""))
+    inchi = result.get("inchi", "")
+    mol = convert_inchi_to_mol(inchi)
     if mol is None:
         return None
     exact_mass = convert_mol_to_mass(mol, exact=True, decimals=decimals)
@@ -68,4 +72,6 @@ def transform_inchi_mass_to_inchi_mass(
         include_qualifier=include_qualifier,
         protect_average_mass=protect_average_mass,
         fix_overprecision=fix_overprecision,
+        source_value=inchi,
+        include_source_value=include_source_value,
     )

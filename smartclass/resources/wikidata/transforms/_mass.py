@@ -15,6 +15,41 @@ MONOISOTOPIC_MASS_QID = "Q3297559"
 HEURISTIC_SMILES_QID = "Q113907573"
 HEURISTIC_ISOMERIC_SMILES_QID = "Q123282952"
 HEURISTIC_INCHI_QID = "Q123137214"
+HEURISTIC_INCHIKEY_QID = "Q113993940"
+HEURISTIC_SMARTS_QID = "Q126909370"
+
+HEURISTIC_SOURCE_COLUMN_BY_QID: dict[str, str] = {
+    HEURISTIC_SMILES_QID: "s233",
+    HEURISTIC_ISOMERIC_SMILES_QID: "s2017",
+    HEURISTIC_INCHI_QID: "s234",
+    HEURISTIC_INCHIKEY_QID: "s235",
+    HEURISTIC_SMARTS_QID: "s8533",
+}
+
+
+def build_heuristic_reference(
+    heuristic_qid: str,
+    source_value: str | None = None,
+    *,
+    include_source_value: bool = True,
+) -> dict[str, str]:
+    """Build QuickStatements reference columns for a heuristic inference."""
+    ref: dict[str, str] = {"S887": heuristic_qid}
+    source_col = HEURISTIC_SOURCE_COLUMN_BY_QID.get(heuristic_qid)
+    if include_source_value and source_value and source_col is not None:
+        ref[source_col] = f'"{source_value}"'
+    return ref
+
+
+def extract_smiles_input(result: dict) -> tuple[str, str]:
+    """Extract SMILES input value and corresponding Wikidata heuristic QID."""
+    smiles_iso = result.get("smiles_isomeric")
+    if smiles_iso:
+        return smiles_iso, HEURISTIC_ISOMERIC_SMILES_QID
+    smiles = result.get("smiles")
+    if smiles:
+        return smiles, HEURISTIC_SMILES_QID
+    return result.get("smiles_canonical") or "", HEURISTIC_SMILES_QID
 
 
 def strip_wikidata_prefix(value: str | None) -> str:
@@ -115,6 +150,8 @@ def build_add_mass_record(
     exact: bool = True,
     decimals: int | None = None,
     include_qualifier: bool = True,
+    source_value: str | None = None,
+    include_source_value: bool = True,
 ) -> dict[str, str] | None:
     """Build a QuickStatements CSV record to add a ``P2067`` mass statement."""
     if not qid or mass is None or mass <= 0:
@@ -131,7 +168,13 @@ def build_add_mass_record(
     }
     if exact and include_qualifier:
         record["qal1013"] = MONOISOTOPIC_MASS_QID
-    record["S887"] = heuristic_qid
+    record.update(
+        build_heuristic_reference(
+            heuristic_qid,
+            source_value,
+            include_source_value=include_source_value,
+        ),
+    )
     return record
 
 
@@ -147,6 +190,8 @@ def build_replace_mass_record(
     include_qualifier: bool = True,
     protect_average_mass: bool = True,
     fix_overprecision: bool = True,
+    source_value: str | None = None,
+    include_source_value: bool = True,
 ) -> dict[str, str] | None:
     """Build a QuickStatements CSV record to fix a wrong or overprecise ``P2067`` mass."""
     parsed = parse_wikidata_mass(result)
@@ -202,5 +247,11 @@ def build_replace_mass_record(
     }
     if exact and include_qualifier:
         record["qal1013"] = MONOISOTOPIC_MASS_QID
-    record["S887"] = heuristic_qid
+    record.update(
+        build_heuristic_reference(
+            heuristic_qid,
+            source_value,
+            include_source_value=include_source_value,
+        ),
+    )
     return record

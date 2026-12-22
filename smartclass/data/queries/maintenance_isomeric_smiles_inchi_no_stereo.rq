@@ -8,8 +8,8 @@
 
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 #title: Which structures have an isomeric SMILES (P2017) but do not have an InChI stereo (or isotope) layer?
-SELECT ?structure ?smiles ?inchi WHERE {
-    ?structure wdt:P2017 ?smiles.
+SELECT ?structure ?smiles_isomeric ?inchi WHERE {
+    ?structure wdt:P2017 ?smiles_isomeric.
     ?structure wdt:P234 ?inchi.
     FILTER(
         !REGEX(STR(?inchi), "/[btsmi]")

@@ -156,10 +156,14 @@ class TestWikidataMassTransforms(unittest.TestCase):
                 "P2067": "+497.510023U483261",
                 "qal1013": "Q3297559",
                 "S887": "Q113907573",
+                "s233": f'"{HEXABROMOETHANE_SMILES}"',
             },
         )
         assert exact_row is not None
-        self.assertEqual(list(exact_row.keys()), ["qid", "P2067", "qal1013", "S887"])
+        self.assertEqual(
+            list(exact_row.keys()),
+            ["qid", "P2067", "qal1013", "S887", "s233"],
+        )
 
         iso_row = transform_smiles_to_mass({
             "structure": "http://www.wikidata.org/entity/Q83082221",
@@ -167,6 +171,7 @@ class TestWikidataMassTransforms(unittest.TestCase):
         })
         assert iso_row is not None
         self.assertEqual(iso_row["S887"], "Q123282952")
+        self.assertEqual(iso_row["s2017"], f'"{HEXABROMOETHANE_SMILES}"')
 
         avg_row = transform_smiles_to_average_mass({
             "structure": "http://www.wikidata.org/entity/Q83082221",
@@ -178,6 +183,7 @@ class TestWikidataMassTransforms(unittest.TestCase):
                 "qid": "Q83082221",
                 "P2067": "+503.446U483261",
                 "S887": "Q113907573",
+                "s233": f'"{HEXABROMOETHANE_SMILES}"',
             },
         )
         assert avg_row is not None
@@ -194,12 +200,13 @@ class TestWikidataMassTransforms(unittest.TestCase):
                 "P2067": "+497.510023U483261",
                 "qal1013": "Q3297559",
                 "S887": "Q123137214",
+                "s234": f'"{HEXABROMOETHANE_INCHI}"',
             },
         )
         assert inchi_exact is not None
         self.assertEqual(
             list(inchi_exact.keys()),
-            ["qid", "P2067", "qal1013", "S887"],
+            ["qid", "P2067", "qal1013", "S887", "s234"],
         )
 
         inchi_avg = transform_inchi_to_average_mass({
@@ -212,6 +219,7 @@ class TestWikidataMassTransforms(unittest.TestCase):
                 "qid": "Q83082221",
                 "P2067": "+503.446U483261",
                 "S887": "Q123137214",
+                "s234": f'"{HEXABROMOETHANE_INCHI}"',
             },
         )
 
@@ -231,6 +239,7 @@ class TestWikidataMassTransforms(unittest.TestCase):
                 "P2067": "+497.510023U483261",
                 "qal1013": "Q3297559",
                 "S887": "Q123282952",
+                "s2017": f'"{HEXABROMOETHANE_SMILES}"',
             },
         )
 
@@ -248,6 +257,7 @@ class TestWikidataMassTransforms(unittest.TestCase):
                 "P2067": "+384.339216U483261",
                 "qal1013": "Q3297559",
                 "S887": "Q123137214",
+                "s234": f'"{LUMISTEROL3_INCHI}"',
             },
         )
 
@@ -353,7 +363,12 @@ class TestOtherWikidataTransforms(unittest.TestCase):
                 "structure": "http://www.wikidata.org/entity/Q153",
                 "inchi": "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3",
             }),
-            {"qid": "Q153", "P233": '"CCO"', "S887": "Q123137214"},
+            {
+                "qid": "Q153",
+                "P233": '"CCO"',
+                "S887": "Q123137214",
+                "s234": '"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"',
+            },
         )
         self.assertIsNone(
             transform_inchi_to_smiles_isomeric({
@@ -377,6 +392,7 @@ class TestOtherWikidataTransforms(unittest.TestCase):
         assert iso_row is not None
         self.assertEqual(iso_row["qid"], "Q218642")
         self.assertEqual(iso_row["S887"], "Q123137214")
+        self.assertEqual(iso_row["s234"], f'"{l_ala_inchi}"')
         self.assertIn("@", iso_row["P2017"])
 
     def test_tautomer_and_isomeric_smiles_transforms(self) -> None:
@@ -419,7 +435,12 @@ class TestOtherWikidataTransforms(unittest.TestCase):
                 "structure": "http://www.wikidata.org/entity/Q4",
                 "smiles_isomeric": "N[C@@H](C)C(=O)O",
             }),
-            {"qid": "Q4", "P233": '"CC(N)C(=O)O"', "S887": "Q123282952"},
+            {
+                "qid": "Q4",
+                "P233": '"CC(N)C(=O)O"',
+                "S887": "Q123282952",
+                "s2017": '"N[C@@H](C)C(=O)O"',
+            },
         )
 
     def test_formula_inchi_and_check_smiles_transforms(self) -> None:
@@ -429,7 +450,12 @@ class TestOtherWikidataTransforms(unittest.TestCase):
                 "structure": "http://www.wikidata.org/entity/Q153",
                 "smiles": "CCO",
             }),
-            {"qid": "Q153", "P274": '"C₂H₆O"', "S887": "Q113907573"},
+            {
+                "qid": "Q153",
+                "P274": '"C₂H₆O"',
+                "S887": "Q113907573",
+                "s233": '"CCO"',
+            },
         )
         self.assertEqual(
             transform_formula_to_formula({
@@ -442,6 +468,7 @@ class TestOtherWikidataTransforms(unittest.TestCase):
                 "-P274": '"C2H6O"',
                 "P274": '"C₂H₆O"',
                 "S887": "Q123282952",
+                "s2017": '"CCO"',
             },
         )
         self.assertEqual(
@@ -453,6 +480,7 @@ class TestOtherWikidataTransforms(unittest.TestCase):
                 "qid": "Q153",
                 "P234": '"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"',
                 "S887": "Q113907573",
+                "s233": '"CCO"',
             },
         )
         self.assertEqual(
@@ -465,6 +493,7 @@ class TestOtherWikidataTransforms(unittest.TestCase):
                 "qid": "Q153",
                 "P234": '"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"',
                 "S887": "Q113907573",
+                "s233": '"CCO"',
                 "-P234": '"InChI=1S/WRONG"',
             },
         )
@@ -533,6 +562,7 @@ class TestMassHelpersAndRemainingTransforms(unittest.TestCase):
                 "-P2067": "+99.0U483261",
                 "P2067": "+18.015U483261",
                 "S887": "Q123282952",
+                "s2017": f'"{WATER_SMILES}"',
             },
         )
         assert avg_replace is not None
@@ -595,6 +625,7 @@ class TestMassHelpersAndRemainingTransforms(unittest.TestCase):
                 "qid": "Q153",
                 "P235": '"LFQSCWFLJHTTHZ-UHFFFAOYSA-N"',
                 "S887": "Q123137214",
+                "s234": '"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"',
             },
         )
         self.assertIsNone(
@@ -797,6 +828,20 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
                 decimals=4,
                 include_qualifier=False,
             ),
+            {
+                "qid": "Q283",
+                "P2067": "+18.0106U483261",
+                "S887": "Q113907573",
+                "s233": f'"{WATER_SMILES}"',
+            },
+        )
+        self.assertEqual(
+            transform_smiles_to_mass(
+                {"structure": "Q283", "smiles_canonical": WATER_SMILES},
+                decimals=4,
+                include_qualifier=False,
+                include_source_value=False,
+            ),
             {"qid": "Q283", "P2067": "+18.0106U483261", "S887": "Q113907573"},
         )
         self.assertEqual(
@@ -804,13 +849,32 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
                 {"structure": "Q283", "smiles_canonical": WATER_SMILES},
                 decimals=2,
             ),
-            {"qid": "Q283", "P2067": "+18.02U483261", "S887": "Q113907573"},
+            {
+                "qid": "Q283",
+                "P2067": "+18.02U483261",
+                "S887": "Q113907573",
+                "s233": f'"{WATER_SMILES}"',
+            },
         )
         self.assertEqual(
             transform_inchi_to_mass(
                 {"structure": "Q283", "inchi": WATER_INCHI},
                 decimals=4,
                 include_qualifier=False,
+            ),
+            {
+                "qid": "Q283",
+                "P2067": "+18.0106U483261",
+                "S887": "Q123137214",
+                "s234": f'"{WATER_INCHI}"',
+            },
+        )
+        self.assertEqual(
+            transform_inchi_to_mass(
+                {"structure": "Q283", "inchi": WATER_INCHI},
+                decimals=4,
+                include_qualifier=False,
+                include_source_value=False,
             ),
             {"qid": "Q283", "P2067": "+18.0106U483261", "S887": "Q123137214"},
         )
@@ -819,7 +883,12 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
                 {"structure": "Q283", "inchi": WATER_INCHI},
                 decimals=2,
             ),
-            {"qid": "Q283", "P2067": "+18.02U483261", "S887": "Q123137214"},
+            {
+                "qid": "Q283",
+                "P2067": "+18.02U483261",
+                "S887": "Q123137214",
+                "s234": f'"{WATER_INCHI}"',
+            },
         )
         self.assertEqual(
             transform_smiles_mass_to_smiles_mass(
@@ -840,6 +909,25 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
                 "-P2067": "+99.0U483261",
                 "P2067": "+18.02U483261",
                 "S887": "Q123282952",
+                "s2017": f'"{WATER_SMILES}"',
+            },
+        )
+        self.assertEqual(
+            transform_smiles_mass_to_smiles_mass(
+                {
+                    "structure": "Q283",
+                    "smiles_canonical": WATER_SMILES,
+                    "mass": "99.0",
+                },
+                exact=False,
+                decimals=2,
+            ),
+            {
+                "qid": "Q283",
+                "-P2067": "+99.0U483261",
+                "P2067": "+18.02U483261",
+                "S887": "Q113907573",
+                "s233": f'"{WATER_SMILES}"',
             },
         )
         self.assertIsNone(
@@ -866,6 +954,7 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
                 "-P2067": "+99.0U483261",
                 "P2067": "+18.02U483261",
                 "S887": "Q123137214",
+                "s234": f'"{WATER_INCHI}"',
             },
         )
         self.assertIsNone(
@@ -911,6 +1000,7 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
                 "-P274": '"C2H6O"',
                 "P274": '"C₂H₆O"',
                 "S887": "Q113907573",
+                "s233": '"CCO"',
             },
         )
         self.assertEqual(
@@ -918,14 +1008,24 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
                 "structure": "Q153",
                 "smiles_isomeric": "CCO",
             }),
-            {"qid": "Q153", "P274": '"C₂H₆O"', "S887": "Q123282952"},
+            {
+                "qid": "Q153",
+                "P274": '"C₂H₆O"',
+                "S887": "Q123282952",
+                "s2017": '"CCO"',
+            },
         )
         self.assertEqual(
             transform_smiles_to_formula({
                 "structure": "Q153",
                 "smiles_canonical": "CCO",
             }),
-            {"qid": "Q153", "P274": '"C₂H₆O"', "S887": "Q113907573"},
+            {
+                "qid": "Q153",
+                "P274": '"C₂H₆O"',
+                "S887": "Q113907573",
+                "s233": '"CCO"',
+            },
         )
         self.assertEqual(
             transform_smiles_to_inchi({
@@ -936,6 +1036,7 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
                 "qid": "Q153",
                 "P234": '"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"',
                 "S887": "Q123282952",
+                "s2017": '"CCO"',
             },
         )
         self.assertEqual(
@@ -947,8 +1048,62 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
                 "qid": "Q153",
                 "P234": '"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"',
                 "S887": "Q113907573",
+                "s233": '"CCO"',
             },
         )
+        self.assertEqual(
+            transform_smiles_to_inchi(
+                {"structure": "Q153", "smiles_canonical": "CCO"},
+                include_source_value=False,
+            ),
+            {
+                "qid": "Q153",
+                "P234": '"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"',
+                "S887": "Q113907573",
+            },
+        )
+
+        # Direct tests for build_heuristic_reference and extract_smiles_input
+        from smartclass.resources.wikidata.transforms._mass import (
+            HEURISTIC_ISOMERIC_SMILES_QID,
+            HEURISTIC_SMILES_QID,
+            build_heuristic_reference,
+            extract_smiles_input,
+        )
+
+        self.assertEqual(
+            build_heuristic_reference(HEURISTIC_SMILES_QID, "CCO"),
+            {"S887": HEURISTIC_SMILES_QID, "s233": '"CCO"'},
+        )
+        self.assertEqual(
+            build_heuristic_reference(HEURISTIC_SMILES_QID, None),
+            {"S887": HEURISTIC_SMILES_QID},
+        )
+        self.assertEqual(
+            build_heuristic_reference(
+                HEURISTIC_SMILES_QID,
+                "CCO",
+                include_source_value=False,
+            ),
+            {"S887": HEURISTIC_SMILES_QID},
+        )
+        self.assertEqual(
+            build_heuristic_reference("Q999999", "CCO"),
+            {"S887": "Q999999"},
+        )
+        self.assertEqual(
+            extract_smiles_input({"smiles_isomeric": "CC", "smiles": "C"}),
+            ("CC", HEURISTIC_ISOMERIC_SMILES_QID),
+        )
+        self.assertEqual(
+            extract_smiles_input({"smiles": "C", "smiles_canonical": "O"}),
+            ("C", HEURISTIC_SMILES_QID),
+        )
+        self.assertEqual(
+            extract_smiles_input({"smiles_canonical": "O"}),
+            ("O", HEURISTIC_SMILES_QID),
+        )
+        self.assertEqual(extract_smiles_input({}), ("", HEURISTIC_SMILES_QID))
 
         # Chiral tautomer verifies isomeric=False vs isomeric=True forwarding
         chiral_taut_c = transform_smiles_c_to_smiles_c_tauto({

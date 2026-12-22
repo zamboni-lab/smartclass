@@ -12,7 +12,8 @@ from unittest.mock import patch
 import polars
 from click.testing import CliRunner
 
-from smartclass.cli import DEFAULT_CLASS_QUERY_BATCH, main as cli_main
+from smartclass.cli import DEFAULT_CLASS_QUERY_BATCH
+from smartclass.cli import main as cli_main
 from smartclass.config import reset_config
 
 
@@ -282,6 +283,178 @@ class TestCli(unittest.TestCase):
                 set(df["class_source"].to_list()),
                 {"smarts", "smiles", "cxsmiles"},
             )
+
+    def test_querywikidata_include_functional_groups(self) -> None:
+        """querywikidata --include-functional-groups extends batch mode and fails in single-query mode."""
+        from smartclass.cli import DEFAULT_FUNCTIONAL_GROUP_QUERY_BATCH
+
+        runner = CliRunner()
+        prev_cwd = Path.cwd()
+        with (
+            tempfile.TemporaryDirectory() as isolated_dir,
+            patch("smartclass.resources.wikidata.query_wikidata") as mock_query,
+        ):
+            os.chdir(isolated_dir)
+            try:
+                res = runner.invoke(
+                    cli_main,
+                    ["querywikidata", "--include-functional-groups"],
+                )
+                self.assertEqual(res.exit_code, 0, res.output)
+                expected_batch = (
+                    DEFAULT_CLASS_QUERY_BATCH + DEFAULT_FUNCTIONAL_GROUP_QUERY_BATCH
+                )
+                self.assertEqual(mock_query.call_count, len(expected_batch))
+                for call, (query_name, out_path) in zip(
+                    mock_query.call_args_list,
+                    expected_batch,
+                    strict=True,
+                ):
+                    self.assertTrue(call.args[0].endswith(query_name))
+                    self.assertEqual(call.args[1], str(out_path))
+            finally:
+                os.chdir(prev_cwd)
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            rq = tmp / "q.rq"
+            rq.write_text("SELECT * WHERE {}", encoding="utf-8")
+            res_err = runner.invoke(
+                cli_main,
+                [
+                    "querywikidata",
+                    "-q",
+                    str(rq),
+                    "-o",
+                    str(tmp / "out.tsv"),
+                    "--include-functional-groups",
+                ],
+            )
+            self.assertNotEqual(res_err.exit_code, 0)
+            self.assertIn(
+                "--include-functional-groups can only be used with the default batch",
+                res_err.output,
+            )
+
+    def test_searchclasses_and_all_sources_output_suffix(self) -> None:
+        """--output-suffix appends normalized suffix to exported TSV filenames."""
+        runner = CliRunner()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            classes_tsv = tmp / "classes.tsv"
+            classes_tsv.write_text(
+                "class\tstructure\nalcohol\t[CX4][OX2H]\n",
+                encoding="utf-8",
+            )
+            out_dir = tmp / "out"
+            res_sc = runner.invoke(
+                cli_main,
+                [
+                    "searchclasses",
+                    "-c",
+                    str(classes_tsv),
+                    "-s",
+                    "CCO",
+                    "--output-dir",
+                    str(out_dir),
+                    "--output-suffix",
+                    "run1",
+                ],
+            )
+            self.assertEqual(res_sc.exit_code, 0, res_sc.output)
+            self.assertTrue((out_dir / "results_by_class_run1.tsv").is_file())
+            self.assertTrue((out_dir / "results_by_structure_run1.tsv").is_file())
+
+            res_all = runner.invoke(
+                cli_main,
+                [
+                    "searchclasses-all-sources",
+                    "--classes-smarts-file",
+                    str(classes_tsv),
+                    "--classes-smiles-file",
+                    str(classes_tsv),
+                    "--classes-cxsmiles-file",
+                    str(classes_tsv),
+                    "--no-hierarchy",
+                    "-s",
+                    "CCO",
+                    "--output-dir",
+                    str(out_dir),
+                    "--output-suffix",
+                    "-v2",
+                ],
+            )
+            self.assertEqual(res_all.exit_code, 0, res_all.output)
+            self.assertTrue(
+                (out_dir / "results_all_sources_by_class-v2.tsv").is_file(),
+            )
+            self.assertTrue(
+                (out_dir / "results_all_sources_by_structure-v2.tsv").is_file(),
+            )
+
+    def test_improveclasshierarchy_cli(self) -> None:
+        """improveclasshierarchy infers P279 links and exports matches and QuickStatements."""
+        runner = CliRunner()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            classes_tsv = tmp / "classes.tsv"
+            classes_tsv.write_text(
+                "class\tstructure\n"
+                "Q_METHYLPHENOL\tCc1ccccc1O\n"
+                "Q_PHENOL\tc1ccccc1O\n"
+                "Q_BENZENE\tc1ccccc1\n",
+                encoding="utf-8",
+            )
+            tax_tsv = tmp / "taxonomy.tsv"
+            tax_tsv.write_text(
+                "class\tparent\nQ_PHENOL\tQ_BENZENE\n",
+                encoding="utf-8",
+            )
+            out_dir = tmp / "hier_out"
+            res = runner.invoke(
+                cli_main,
+                [
+                    "improveclasshierarchy",
+                    "-c",
+                    str(classes_tsv),
+                    "-t",
+                    str(tax_tsv),
+                    "--output-dir",
+                    str(out_dir),
+                    "--output-suffix",
+                    "test",
+                ],
+            )
+            self.assertEqual(res.exit_code, 0, res.output)
+            self.assertIn("Found 1 links.", res.output)
+            self.assertTrue((out_dir / "class_hierarchy_matches_test.tsv").is_file())
+            self.assertTrue(
+                (out_dir / "class_hierarchy_quickstatements_test.csv").is_file(),
+            )
+
+            res_no_export = runner.invoke(
+                cli_main,
+                [
+                    "improveclasshierarchy",
+                    "-c",
+                    str(classes_tsv),
+                    "--no-export",
+                ],
+            )
+            self.assertEqual(res_no_export.exit_code, 0, res_no_export.output)
+            self.assertIn("Found 2 links.", res_no_export.output)
+
+            with patch(
+                "smartclass.chem.classification.improve_class_hierarchy",
+                return_value=[],
+            ) as mock_improve:
+                res_default = runner.invoke(
+                    cli_main,
+                    ["improveclasshierarchy", "--no-export"],
+                )
+                self.assertEqual(res_default.exit_code, 0, res_default.output)
+                self.assertIn("Found 0 links.", res_default.output)
+                self.assertIsNone(mock_improve.call_args.kwargs["classes_file"])
 
 
 if __name__ == "__main__":

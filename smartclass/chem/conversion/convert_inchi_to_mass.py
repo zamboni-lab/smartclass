@@ -1,4 +1,4 @@
-"""Convert a structure InChI to mass."""
+"""Convert a structure InChI to monoisotopic exact mass or average molecular weight."""
 
 from __future__ import annotations
 
@@ -10,24 +10,36 @@ __all__ = [
 ]
 
 
-def convert_inchi_to_mass(inchi: str) -> float | None:
-    """Convert a structure InChI to mass.
+def convert_inchi_to_mass(
+    inchi: str | None,
+    *,
+    exact: bool = True,
+    decimals: int | None = None,
+) -> float | None:
+    """Convert an InChI string to monoisotopic exact mass or average molecular weight.
 
     Parameters
     ----------
-    inchi : str
-        InChI.
+    inchi : str | None
+        InChI string.
+    exact : bool
+        If True, compute monoisotopic exact mass. If False, compute average
+        molecular weight. Default is True.
+    decimals : int | None
+        Decimal places to round the result to. Defaults to 6 for monoisotopic
+        exact mass and 3 for average molecular weight.
 
     Returns
     -------
     float | None
-        A mass.
+        Rounded mass in daltons, or ``None`` if parsing fails.
     """
-    mol = convert_inchi_to_mol(inchi)
-    if mol is not None:
-        return convert_mol_to_mass(mol)
-    else:
+    if not inchi or not isinstance(inchi, str):
         return None
+    mol = convert_inchi_to_mol(inchi)
+    if mol is None:
+        return None
+    return convert_mol_to_mass(mol, exact=exact, decimals=decimals)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,4 @@
 """Wikidata transform functions for chemical data."""
-# Long module paths are unavoidable due to package structure
 
 from __future__ import annotations
 
@@ -17,6 +16,7 @@ from smartclass.resources.wikidata.transforms.transform_inchi_to_inchikey import
     transform_inchi_to_inchikey,
 )
 from smartclass.resources.wikidata.transforms.transform_inchi_to_mass import (
+    transform_inchi_to_average_mass,
     transform_inchi_to_mass,
 )
 from smartclass.resources.wikidata.transforms.transform_inchi_to_smiles_canonical import (
@@ -47,6 +47,7 @@ from smartclass.resources.wikidata.transforms.transform_smiles_to_inchi import (
     transform_smiles_to_inchi,
 )
 from smartclass.resources.wikidata.transforms.transform_smiles_to_mass import (
+    transform_smiles_to_average_mass,
     transform_smiles_to_mass,
 )
 from smartclass.resources.wikidata.transforms.transform_stereoisomers_to_entities import (
@@ -58,6 +59,7 @@ __all__ = [
     "transform_entities_to_stereoisomers",
     "transform_formula_to_formula",
     "transform_inchi_mass_to_inchi_mass",
+    "transform_inchi_to_average_mass",
     "transform_inchi_to_inchikey",
     "transform_inchi_to_mass",
     "transform_inchi_to_smiles_canonical",
@@ -67,6 +69,7 @@ __all__ = [
     "transform_smiles_i_to_smiles_i",
     "transform_smiles_i_to_smiles_i_tauto",
     "transform_smiles_mass_to_smiles_mass",
+    "transform_smiles_to_average_mass",
     "transform_smiles_to_formula",
     "transform_smiles_to_inchi",
     "transform_smiles_to_mass",

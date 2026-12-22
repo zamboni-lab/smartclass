@@ -24,6 +24,8 @@ Input SMILES/InChI
 - **`classification/`** --- Core substructure search and BFS hierarchy
   traversal:
   - `search_classes.py` --- main entry point for `search_classes()`
+  - `improve_class_hierarchy.py` --- infer and refine `P279` class-to-superclass
+    links
   - `bfs_search_classes_generator.py` --- BFS traversal of class hierarchies
   - `search_class.py` --- per-class substructure matching
   - `check_classification.py` --- MCS validation utilities
@@ -59,7 +61,8 @@ Input SMILES/InChI
 
 - **wikidata/** --- SPARQL queries and result transforms
   - `query_wikidata.py` --- SPARQL query execution
-  - `transforms/` --- 17 transform modules + shared `_mass.py` helper
+  - `transforms/` --- 17 transform modules + shared `_mass.py` helper (emits
+    `S887` plus heuristic source keys `s233`/`s2017`/`s234`/`s235`/`s8533`)
 - **chebi/** --- Chemical Entities of Biological Interest extraction
 - **chembl/** --- ChEMBL database download and fingerprint generation
 - **chemont/** --- Chemical Ontology hierarchy
@@ -81,21 +84,23 @@ Input SMILES/InChI
 - `chemontids__wdids.tsv` --- ChEMONT↔Wikidata ID mappings
 - `existing_classes.json`, `existing_classified_datasets.json`
 - `bitter_smiles.tsv` --- test data
-- `queries/` --- 38 SPARQL query templates (`.rq` files)
+- `queries/` --- 45 SPARQL query templates (`.rq` files, including
+  `functional_groups_*.rq` and `classes_general_formula.rq`)
 
 ## CLI Architecture
 
 The CLI (`smartclass/cli.py`) is built with Click and organized as a group with
-6 subcommands:
+7 subcommands:
 
-  | Command                     | Purpose                                      |
-  | ---------                   | ---------                                    |
-  | `querywikidata`             | Run SPARQL queries against Wikidata          |
-  | `searchclasses`             | Classify SMILES against SMARTS-based classes |
-  | `searchclasses-all-sources` | Classify against SMARTS + SMILES + CXSMILES  |
-  | `combinecsvfiles`           | Merge CSV/TSV files                          |
-  | `getlatestchembl`           | Download/process ChEMBL database             |
-  | `loadpkgdata`               | Display bundled package data                 |
+  | Command                     | Purpose                                                             |
+  | ---------                   | ---------                                                           |
+  | `querywikidata`             | Run SPARQL queries against Wikidata (`--include-functional-groups`) |
+  | `searchclasses`             | Classify SMILES against SMARTS-based classes (`--output-suffix`)    |
+  | `searchclasses-all-sources` | Classify against SMARTS + SMILES + CXSMILES (`--output-suffix`)     |
+  | `improveclasshierarchy`     | Infer and refine `P279` class-to-superclass links                   |
+  | `combinecsvfiles`           | Merge CSV/TSV files                                                 |
+  | `getlatestchembl`           | Download/process ChEMBL database                                    |
+  | `loadpkgdata`               | Display bundled package data                                        |
 
 **Important:** `-v`/`--verbose` is a group-level option. Place it BEFORE the
 subcommand: `smartclass -v searchclasses ...`, not
@@ -104,11 +109,11 @@ subcommand: `smartclass -v searchclasses ...`, not
 ## Testing
 
 - Framework: pytest (test classes use `unittest.TestCase`, run via pytest)
-- Test files: 14 in `tests/` (`test_boundaries`, `test_classification`,
+- Test files: 15 in `tests/` (`test_boundaries`, `test_classification`,
   `test_cli`, `test_config`, `test_conversions`, `test_exceptions`,
-  `test_get_request`, `test_helpers`, `test_io`, `test_logging`,
-  `test_mass_and_wikidata_transforms`, `test_resources`, `test_similarity`,
-  `test_version`)
+  `test_get_request`, `test_helpers`, `test_improve_class_hierarchy`, `test_io`,
+  `test_logging`, `test_mass_and_wikidata_transforms`, `test_resources`,
+  `test_similarity`, `test_version`)
 
 ## Tooling
 

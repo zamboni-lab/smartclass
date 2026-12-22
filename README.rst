@@ -50,6 +50,12 @@ By default, ``smartclass querywikidata`` generates these class files:
 - ``scratch/wikidata_classes_smiles_isomeric.tsv``
 - ``scratch/wikidata_classes_taxonomy.tsv``
 
+Pass ``--include-functional-groups`` to also run the separate functional and
+chemical group queries (``functional_groups_*.rq``). For modeling guidance on
+functional groups (``Q170409`` / ``Q141501897`` / ``Q141501962``), general
+formulas (``P1673`` via ``classes_general_formula.rq``), and ``"... derivatives"``
+vs ``"...-oids"`` conventions, see ``docs/ontology_guidelines.md``.
+
 Canonicalize them
 ~~~~~~~~~~~~~~~~~~~~~~~~~~~~
 .. code-block:: sh
@@ -71,13 +77,14 @@ Classify compounds
     # uv run smartclass searchclasses
     uv run smartclass -v searchclasses -s "O=C1OC2CC3C(C=C(OC)C(=O)C3(C)C4C(=O)C(OC)=C(C)C(C1)C24C)C" -c scratch/wikidata_classes_smarts.tsv
     uv run smartclass -v searchclasses -s "O=C1OC2CC3C(C=C(OC)C(=O)C3(C)C4C(=O)C(OC)=C(C)C(C1)C24C)C" -c scratch/wikidata_classes_smarts.tsv --all-matches
-    uv run smartclass searchclasses -i smartclass/data/bitter_smiles.tsv -c scratch/wikidata_classes_smarts.tsv
+    uv run smartclass searchclasses -i smartclass/data/bitter_smiles.tsv -c scratch/wikidata_classes_smarts.tsv --output-suffix bitter
     # uv run smartclass searchclasses -i scratch/wikidata_chemicals_smiles.tsv -c scratch/wikidata_classes_smarts.tsv --all-matches
 
     # Classify against SMARTS + SMILES + CXSMILES in one run (all matches)
     uv run smartclass searchclasses-all-sources -i scratch/wikidata_chemicals_smiles.tsv --all-matches --include-hierarchy --output-dir scratch/all_sources
 
-The ``searchclasses-all-sources`` command writes:
+The ``searchclasses-all-sources`` command writes (with optional ``--output-suffix``
+before ``.tsv``):
 
 - ``scratch/all_sources/results_all_sources_by_class.tsv``
 - ``scratch/all_sources/results_all_sources_by_structure.tsv``
@@ -141,9 +148,13 @@ Improve current classes
     uv run smartclass querywikidata -q smartclass/data/queries/stereoisomers_smiles_isomeric_inchi.rq -o scratch/wikidata_stereoisomers_smiles_isomeric_inchi.tsv
     uv run smartclass querywikidata -q smartclass/data/queries/stereoisomers_smiles_canonical_no_isomeric_inchi.rq -o scratch/wikidata_stereoisomers_smiles_canonical_inchi.tsv
     uv run smartclass querywikidata -q smartclass/data/queries/chemicals_tautomer_of.rq -o scratch/wikidata_chemicals_tautomer_of.tsv
+    uv run smartclass improveclasshierarchy -c scratch/wikidata_classes_smarts.tsv -t scratch/wikidata_classes_taxonomy.tsv --output-dir scratch/class_hierarchy
     uv run python3 notebooks/improve_classes.py
     uv run python3 notebooks/improve_subclasses_inchikeys.py
     uv run python3 smartclass/helpers/split_csv.py
+
+    # Audit P1673 general formulas alongside SMARTS/CXSMILES definitions
+    uv run smartclass querywikidata -q smartclass/data/queries/classes_general_formula.rq -o scratch/wikidata_classes_general_formula.tsv
 
 Add stereoisomers pairs
 ~~~~~~~~~~~~~~~~~~~~~~~

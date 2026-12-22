@@ -5,8 +5,6 @@ from __future__ import annotations
 from rdkit import Chem
 from rdkit.Chem import Mol, MolFromSmarts, MolFromSmiles
 
-from smartclass.chem.helpers.check_mol import check_mol
-
 __all__ = [
     "convert_smarts_to_mol",
 ]
@@ -43,10 +41,6 @@ def convert_smarts_to_mol(smarts: str | None) -> Mol | None:
 
     mol = MolFromSmiles(smarts)
     if mol is None:
-        return None
-
-    mol, errors = check_mol(mol)
-    if errors:
         return None
 
     Chem.SetGenericQueriesFromProperties(mol)

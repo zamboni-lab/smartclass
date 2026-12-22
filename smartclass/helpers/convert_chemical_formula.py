@@ -52,14 +52,12 @@ def convert_chemical_formula(text: str) -> str:
     """
 
     def replace(match: re.Match[str]) -> str:
-        number, symbol = match.groups()
+        number = match.group(1)
         if number:
             if match.start(1) > 0 and text[match.start(1) - 1] in ("+", "-"):
                 return "".join(_SUPERSCRIPT_MAP[char] for char in number)
             return "".join(_SUBSCRIPT_MAP[char] for char in number)
-        if symbol:
-            return _SUPERSCRIPT_MAP[symbol]
-        return ""
+        return _SUPERSCRIPT_MAP[match.group(0)]
 
     pattern = re.compile(r"(\d+)|([+-])")
     result = re.sub(pattern, replace, text)

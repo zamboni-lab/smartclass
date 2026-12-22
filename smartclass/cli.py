@@ -284,8 +284,6 @@ def querywikidata(
                 / query_filename
             )
             with importlib.resources.as_file(ref) as default_query:
-                if not default_query.is_file():
-                    raise click.UsageError(f"Query file not found: {default_query}.")
                 default_output.parent.mkdir(parents=True, exist_ok=True)
                 query_wikidata(
                     str(default_query),
@@ -303,7 +301,7 @@ def querywikidata(
             "or omit both to run the default batch.",
         )
 
-    if not query.exists() or not query.is_file():
+    if not query.is_file():
         raise click.UsageError(
             f"Query file not found: {query}. Provide --query with a valid .rq file.",
         )

@@ -9,25 +9,26 @@ __all__ = [
 ]
 
 
-def check_layers_from_inchi(inchi: str, layers: list) -> bool:
-    """Check layers from InChI.
+def check_layers_from_inchi(inchi: str | None, layers: list[str]) -> bool:
+    """Return True if an InChI string contains any of the specified layers.
 
     Parameters
     ----------
-    inchi : str
-        InChI.
-    layers : list
-        Layer(s) to check should be in [c, h, q, p, b, t, m, s, i].
+    inchi : str | None
+        InChI string to inspect.
+    layers : list[str]
+        Layer prefixes to check (e.g. ``["c", "h", "q", "p", "b", "t", "m", "s", "i"]``).
 
     Returns
     -------
     bool
-        InChI.
+        True if any requested layer is present, False otherwise.
     """
-    for layer in layers:
-        if re.search(rf"\/{layer}[^\/]*\/", inchi):
-            return True
-    return False
+    if not inchi or not isinstance(inchi, str):
+        return False
+    return any(
+        re.search(rf"/{re.escape(layer)}[^/]*(?=/|$)", inchi) for layer in layers
+    )
 
 
 if __name__ == "__main__":

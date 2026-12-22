@@ -27,7 +27,9 @@ from smartclass.logging import get_logger
 from smartclass.resources.chembl import load_latest_chembl
 
 if TYPE_CHECKING:
-    from rdkit.Chem import Mol
+    from collections.abc import Iterable
+
+    from rdkit.Chem import Mol, rdSubstructLibrary
 
 __all__ = [
     "classify_mols",
@@ -37,34 +39,23 @@ __all__ = [
 
 logger = get_logger(__name__)
 
-# Result field names for export
-RESULT_FIELDS = [
-    "class_id",
-    "class_structure",
-    "structure_inchikey",
-    "structure_smarts",
-    "structure_ab",
-    "matched_ab",
-]
 
-
-def _parse_smiles_to_mols(smiles_set: set[str]) -> list[Mol]:
-    """Convert a set of SMILES strings to RDKit Mol objects.
+def _parse_smiles_to_mols(smiles_items: Iterable[str]) -> list[Mol]:
+    """Convert an ordered sequence of SMILES strings to RDKit Mol objects.
 
     Parameters
     ----------
-    smiles_set : set[str]
+    smiles_items : Iterable[str]
         SMILES strings to convert.
 
     Returns
     -------
     list[Mol]
-        Mol objects (invalid SMILES are filtered out).
+        Mol objects in input order (invalid or header entries are filtered out).
     """
-    structures = []
-    for smi in smiles_set:
-        # Skip header rows that might be in the data
-        if smi.lower() == "smiles":
+    structures: list[Mol] = []
+    for smi in smiles_items:
+        if not isinstance(smi, str) or smi.lower() == "smiles":
             continue
         mol = convert_smiles_to_mol(smi)
         if mol is not None:
@@ -93,7 +84,7 @@ def _load_classes(
     Returns
     -------
     list[dict[str, list[str]]]
-        SMARTS patterns.
+        Single-element list containing the class-ID-to-SMARTS mapping.
     """
     if classes_file:
         id_col = classes_name_id or "class"
@@ -107,52 +98,59 @@ def _load_classes(
         logger.info("No classes file provided, loading default package classes.")
         c = load_pkg_classes()
 
-    # Build dictionary mapping class_id to list of SMARTS patterns
     classes_dict: dict[str, list[str]] = {}
     for row in c.iter_rows():
-        key = row[0]
-        value = row[1]
-        if key in classes_dict:
-            classes_dict[key].append(value)
-        else:
-            classes_dict[key] = [value]
+        key, value = row[0], row[1]
+        if key is None or value is None:
+            continue
+        classes_dict.setdefault(str(key), []).append(str(value))
 
     return [classes_dict]
 
 
 def _filter_closest_matches(results: list[dict]) -> list[dict]:
-    """Filter results to keep only the closest class match for each structure.
+    """Filter results to keep only the closest class match(es) per structure.
 
     Parameters
     ----------
     results : list[dict]
-        List of classification results.
+        List of classification result dictionaries.
 
     Returns
     -------
     list[dict]
-        InChIKey.
+        Results retaining only the maximum ``matched_ab`` match(es) for each
+        structure (keyed by InChIKey, falling back to structure SMARTS).
     """
-    max_ab_per_inchikey: dict[str, int] = {}
+    max_ab_per_structure: dict[str, int] = {}
     for result in results:
-        inchikey = result["structure_inchikey"]
+        struct_key = str(
+            result.get("structure_inchikey") or result.get("structure_smarts") or "",
+        )
         matched_ab = result["matched_ab"]
         if (
-            inchikey not in max_ab_per_inchikey
-            or matched_ab > max_ab_per_inchikey[inchikey]
+            struct_key not in max_ab_per_structure
+            or matched_ab > max_ab_per_structure[struct_key]
         ):
-            max_ab_per_inchikey[inchikey] = matched_ab
+            max_ab_per_structure[struct_key] = matched_ab
 
     return [
         result
         for result in results
-        if result["matched_ab"] == max_ab_per_inchikey[result["structure_inchikey"]]
+        if result["matched_ab"]
+        == max_ab_per_structure[
+            str(
+                result.get("structure_inchikey")
+                or result.get("structure_smarts")
+                or "",
+            )
+        ]
     ]
 
 
 def export_classification_results(
     results: list[dict],
-    output_dir: Path | None = None,
+    output_dir: Path | str | None = None,
     *,
     prefix: str = "results",
 ) -> None:
@@ -162,7 +160,7 @@ def export_classification_results(
     ----------
     results : list[dict]
         List of classification results to export.
-    output_dir : Path | None
+    output_dir : Path | str | None
         Target directory. Uses configured ``output_dir`` when None.
     prefix : str
         Filename prefix for ``{prefix}_by_class.tsv`` and ``{prefix}_by_structure.tsv``.
@@ -172,20 +170,18 @@ def export_classification_results(
         return
 
     config = get_config()
-    output_path = output_dir or config.output_dir
+    output_path = Path(output_dir) if output_dir is not None else config.output_dir
     output_path.mkdir(parents=True, exist_ok=True)
 
-    # Export sorted by matched_ab (descending)
     results_by_match = sorted(results, key=lambda x: x["matched_ab"], reverse=True)
     export_results(
         output=str(output_path / f"{prefix}_by_class.tsv"),
         results=results_by_match,
     )
 
-    # Export sorted by structure
     results_by_structure = sorted(
         results_by_match,
-        key=lambda x: x["structure_inchikey"],
+        key=lambda x: str(x.get("structure_inchikey") or ""),
     )
     export_results(
         output=str(output_path / f"{prefix}_by_structure.tsv"),
@@ -196,18 +192,18 @@ def export_classification_results(
 
 
 def classify_mols(
-    structures: list[Mol],
+    structures: list[Mol] | rdSubstructLibrary.SubstructLibrary,
     classes: list[dict[str, list[str]]],
     *,
     closest_only: bool = True,
     class_hierarchy: dict[str, list[str]] | None = None,
 ) -> list[dict]:
-    """Classify pre-parsed RDKit molecules against loaded SMARTS class definitions.
+    """Classify pre-parsed RDKit molecules or a SubstructLibrary against SMARTS classes.
 
     Parameters
     ----------
-    structures : list[Mol]
-        Parsed RDKit Mol objects to classify.
+    structures : list[Mol] | rdSubstructLibrary.SubstructLibrary
+        Parsed RDKit Mol objects or SubstructLibrary to classify.
     classes : list[dict[str, list[str]]]
         Class dictionary list mapping class IDs to SMARTS patterns.
     closest_only : bool
@@ -220,7 +216,7 @@ def classify_mols(
     list[dict]
         Matching classification records.
     """
-    if not structures:
+    if isinstance(structures, list) and not structures:
         return []
 
     params = SubstructMatchParameters()
@@ -253,30 +249,26 @@ def search_classes(
 ) -> list[dict]:
     """Perform substructure search to classify chemical structures.
 
-        This function matches input structures against a set of chemical class
-        definitions using SMARTS patterns. Results include the class ID, matching
-        SMARTS pattern, and structural similarity metrics.
-
     Parameters
     ----------
     classes_file : str | None
-        None. Default is None.
+        Optional path to external classes file. Default is None.
     classes_name_id : str | None
-        Defaults to "class".
+        ID column name. Defaults to ``"class"``.
     classes_name_smarts : str | None
-        Defaults to "structure".
+        SMARTS column name. Defaults to ``"structure"``.
     closest_only : bool
-        True. Default is True.
+        Return only highest ``matched_ab`` match(es) per structure. Default is True.
     include_hierarchy : bool
-        False. Default is False.
+        Use chemical hierarchy for BFS traversal. Default is False.
     input_smiles : str | None
-        None. Default is None.
+        Optional path to input SMILES CSV/TSV file. Default is None.
     smiles : str | list[str] | None
-        None. Default is None.
+        Single SMILES string or list of SMILES strings. Default is None.
     export : bool
-        True. Default is True.
+        Export results to TSV files when True. Default is True.
     output_dir : Path | str | None
-        None. Default is None.
+        Target directory for exported TSV files. Default is None.
 
     Returns
     -------
@@ -285,34 +277,38 @@ def search_classes(
 
     Raises
     ------
-        ValueError
-            If no structures are provided and ChEMBL fallback fails.
+    ValueError
+        If no structures are provided and ChEMBL fallback fails.
     """
     if not classes_name_id:
         classes_name_id = "class"
     if not classes_name_smarts:
         classes_name_smarts = "structure"
 
-    # Collect SMILES from all sources
-    smiles_set: set[str] = set()
+    ordered_smiles: dict[str, None] = {}
     if input_smiles:
-        smiles_set.update(load_smiles(input=input_smiles))
+        for smi in load_smiles(input=input_smiles):
+            if isinstance(smi, str):
+                ordered_smiles.setdefault(smi, None)
     if smiles:
         if isinstance(smiles, str):
-            smiles_set.add(smiles)
+            ordered_smiles.setdefault(smiles, None)
         else:
-            smiles_set.update(smiles)
+            for smi in smiles:
+                if isinstance(smi, str):
+                    ordered_smiles.setdefault(smi, None)
 
-    structures = _parse_smiles_to_mols(smiles_set)
+    structures: list[Mol] | rdSubstructLibrary.SubstructLibrary = _parse_smiles_to_mols(
+        ordered_smiles,
+    )
 
-    # Fall back to ChEMBL only when neither smiles nor input_smiles was supplied
     if not structures:
         if smiles is not None or input_smiles is not None:
             logger.warning("No valid structures parsed from supplied input.")
             return []
         logger.info("No structures provided, loading ChEMBL library as fallback.")
         structures = load_latest_chembl()
-        if not structures:
+        if structures is None or len(structures) == 0:
             raise ValueError("No structures available for classification.")
 
     classes = _load_classes(classes_file, classes_name_id, classes_name_smarts)

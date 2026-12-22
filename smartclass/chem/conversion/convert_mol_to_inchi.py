@@ -2,8 +2,6 @@
 
 from __future__ import annotations
 
-from typing import cast
-
 from rdkit.Chem import Mol, MolToInchi
 
 __all__ = [
@@ -11,17 +9,20 @@ __all__ = [
 ]
 
 
-def convert_mol_to_inchi(mol: Mol) -> str:
+def convert_mol_to_inchi(mol: Mol | None) -> str | None:
     """Convert a structure MOL to InChI.
 
     Parameters
     ----------
-    mol : Mol
-        MOL.
+    mol : Mol | None
+        RDKit Mol object.
 
     Returns
     -------
-    str
-        InChI.
+    str | None
+        InChI string, or ``None`` if ``mol`` is ``None`` or conversion fails.
     """
-    return cast(str, MolToInchi(mol))
+    if mol is None:
+        return None
+    result = MolToInchi(mol)
+    return result or None

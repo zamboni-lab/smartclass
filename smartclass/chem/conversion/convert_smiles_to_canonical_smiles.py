@@ -1,10 +1,9 @@
-"""Convert a structure SMILES to canonical SMILES."""
+"""Convert a structure SMILES to canonical (non-isomeric) SMILES."""
 
 from __future__ import annotations
 
-from rdkit.Chem import RemoveStereochemistry
+from rdkit.Chem import MolToSmiles, RemoveStereochemistry
 
-from smartclass.chem.conversion.convert_mol_to_smiles import convert_mol_to_smiles
 from smartclass.chem.conversion.convert_smiles_to_mol import convert_smiles_to_mol
 
 __all__ = [
@@ -12,25 +11,29 @@ __all__ = [
 ]
 
 
-def convert_smiles_to_canonical_smiles(smiles: str) -> str | None:
-    """Convert a structure SMILES to canonical SMILES.
+def convert_smiles_to_canonical_smiles(smiles: str | None) -> str | None:
+    """Convert a SMILES string to canonical non-isomeric SMILES.
+
+    Strips both stereochemistry and isotope specifications.
 
     Parameters
     ----------
-    smiles : str
-        SMILES.
+    smiles : str | None
+        SMILES string.
 
     Returns
     -------
     str | None
-        SMILES.
+        Canonical non-isomeric SMILES string, or ``None`` if parsing fails.
     """
-    mol = convert_smiles_to_mol(smiles)
-    if mol is not None:
-        RemoveStereochemistry(mol)
-        return convert_mol_to_smiles(mol)
-    else:
+    if not smiles or not isinstance(smiles, str):
         return None
+    mol = convert_smiles_to_mol(smiles)
+    if mol is None:
+        return None
+    RemoveStereochemistry(mol)
+    result = MolToSmiles(mol, isomericSmiles=False)
+    return result or None
 
 
 if __name__ == "__main__":

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 from typing import TYPE_CHECKING
 
-from rdkit.Chem import FilterCatalog, SubstructMatchParameters
+from rdkit.Chem import FilterCatalog, SubstructMatchParameters, rdSubstructLibrary
 
 from smartclass.chem.conversion.convert_mol_to_inchikey import convert_mol_to_inchikey
 from smartclass.chem.conversion.convert_mol_to_smarts import convert_mol_to_smarts
@@ -18,6 +18,8 @@ from smartclass.chem.helpers.get_num_atoms_bonds import get_num_atoms_bonds
 from smartclass.logging import get_logger
 
 if TYPE_CHECKING:
+    from collections.abc import Iterable
+
     from rdkit.Chem import Mol
 
 __all__ = [
@@ -34,8 +36,8 @@ def build_filter_catalog(
 ) -> tuple[FilterCatalog.FilterCatalog, list[tuple[str, Mol]]]:
     """Build a FilterCatalog from SMARTS patterns.
 
-        Pre-builds the catalog and enumerated patterns for reuse across
-        multiple structure queries.
+    Pre-builds the catalog and enumerated patterns for reuse across
+    multiple structure queries.
 
     Parameters
     ----------
@@ -47,12 +49,12 @@ def build_filter_catalog(
     Returns
     -------
     tuple[FilterCatalog.FilterCatalog, list[tuple[str, Mol]]]
-        Filter catalog together with `(original_smarts, compiled_pattern)` entries.
+        Filter catalog together with ``(original_smarts, compiled_pattern)`` entries.
     """
     catalog = FilterCatalog.FilterCatalog()
     pattern_info: list[tuple[str, Mol]] = []
 
-    for class_smarts in class_structures:
+    for smarts_idx, class_smarts in enumerate(class_structures):
         smarts_mol = convert_smarts_to_mol(class_smarts)
         if smarts_mol is None:
             logger.debug(f"Failed to parse SMARTS: {class_smarts}")
@@ -60,8 +62,8 @@ def build_filter_catalog(
 
         enumerated_patterns = enumerate_structures(mol=smarts_mol)
 
-        for idx, pattern in enumerate(enumerated_patterns):
-            entry_name = f"{class_id}_{idx}"
+        for enum_idx, pattern in enumerate(enumerated_patterns):
+            entry_name = f"{class_id}_{smarts_idx}_{enum_idx}"
             catalog.AddEntry(
                 FilterCatalog.FilterCatalogEntry(
                     name=entry_name,
@@ -78,88 +80,102 @@ def _find_matching_pattern(
     pattern_info: list[tuple[str, Mol]],
     params: SubstructMatchParameters | None,
 ) -> tuple[str, Mol] | None:
-    """Return the first matching class pattern for a structure.
+    """Return the largest matching class pattern (by atoms + bonds) for a structure."""
+    best_match: tuple[str, Mol] | None = None
+    best_ab = -1
 
-    Parameters
-    ----------
-    structure : Mol
-        Structure to test.
-    pattern_info : list[tuple[str, Mol]]
-        Sequence of `(class_smarts, compiled_pattern)` pairs.
-    params : SubstructMatchParameters | None
-        Optional substructure match parameters.
-
-    Returns
-    -------
-    tuple[str, Mol] | None
-        The first matching `(class_smarts, pattern)` pair, or `None`.
-    """
     for class_smarts, pattern in pattern_info:
         if params is None:
             is_match = structure.HasSubstructMatch(pattern)
         else:
             is_match = structure.HasSubstructMatch(pattern, params=params)
         if is_match:
-            return class_smarts, pattern
-    return None
+            pattern_ab = pattern.GetNumAtoms() + pattern.GetNumBonds()
+            if pattern_ab > best_ab:
+                best_ab = pattern_ab
+                best_match = (class_smarts, pattern)
+    return best_match
+
+
+def _iter_structures(
+    structures: list[Mol] | rdSubstructLibrary.SubstructLibrary,
+) -> Iterable[Mol]:
+    """Yield RDKit Mol objects from a list or SubstructLibrary."""
+    if isinstance(structures, rdSubstructLibrary.SubstructLibrary):
+        for idx in range(len(structures)):
+            mol = structures.GetMol(idx)
+            if mol is not None:
+                yield mol
+    else:
+        for mol in structures:
+            if mol is not None:
+                yield mol
+
+
+def _can_use_filter_catalog(params: SubstructMatchParameters | None) -> bool:
+    """Return True when RDKit's FilterCatalog matches the requested match semantics."""
+    if params is None:
+        return True
+    return not params.useGenericMatchers and not params.useChirality
 
 
 def search_class(
     class_dict: dict[str, list[str]],
-    structures: list[Mol],
+    structures: list[Mol] | rdSubstructLibrary.SubstructLibrary,
     params: SubstructMatchParameters | None = None,
+    structure_cache: dict[int, dict[str, str | int]] | None = None,
 ) -> list[dict[str, str | int]]:
-    """Search for a single class and return results as dictionaries.
-
-        Performs substructure matching between input structures and class
-        SMARTS patterns using RDKit's FilterCatalog for efficient batch
-        matching.
+    """Search for classes and return matching records as dictionaries.
 
     Parameters
     ----------
     class_dict : dict[str, list[str]]
-        SMARTS patterns.
-    structures : list[Mol]
+        Mapping of class IDs to lists of SMARTS patterns.
+    structures : list[Mol] | rdSubstructLibrary.SubstructLibrary
         Structures to classify.
     params : SubstructMatchParameters | None
-        None. Default is None.
+        Optional RDKit substructure match parameters. Default is None.
+    structure_cache : dict[int, dict[str, str | int]] | None
+        Optional cache mapping ``id(mol)`` to precomputed structure metadata.
 
     Returns
     -------
     list[dict[str, str | int]]
-        Match dictionaries with fields: - class_id: Identifier of matched class - class_structure: SMARTS pattern that matched - structure_inchikey: InChIKey of matched structure - structure_smarts: SMARTS representation of structure - structure_ab: Total atoms + bonds in structure - matched_ab: Number of matched atoms + bonds
+        Match dictionaries with ``class_id``, ``class_structure``,
+        ``structure_inchikey``, ``structure_smarts``, ``structure_ab``,
+        and ``matched_ab``.
     """
     results: list[dict[str, str | int]] = []
-    structure_cache: dict[int, dict[str, str | int]] = {}
+    cache: dict[int, dict[str, str | int]] = (
+        structure_cache if structure_cache is not None else {}
+    )
+    use_catalog = _can_use_filter_catalog(params)
 
     for class_id, class_structures in class_dict.items():
-        # Build catalog once per class for efficiency
         catalog, pattern_info = build_filter_catalog(class_id, class_structures)
 
         if not pattern_info:
             logger.debug(f"No valid patterns for class {class_id}")
             continue
 
-        # Process each structure against the pre-built catalog
-        for structure in structures:
-            if not catalog.HasMatch(structure):
+        for structure in _iter_structures(structures):
+            if use_catalog and not catalog.HasMatch(structure):
                 continue
 
             matched = _find_matching_pattern(structure, pattern_info, params)
             if matched is None:
-                # Defensive fallback; catalog matched but no specific pattern found.
                 continue
 
             class_smarts, pattern = matched
             structure_id = id(structure)
-            if structure_id not in structure_cache:
-                structure_cache[structure_id] = {
-                    "structure_inchikey": convert_mol_to_inchikey(structure),
-                    "structure_smarts": convert_mol_to_smarts(structure),
+            if structure_id not in cache:
+                cache[structure_id] = {
+                    "structure_inchikey": convert_mol_to_inchikey(structure) or "",
+                    "structure_smarts": convert_mol_to_smarts(structure) or "",
                     "structure_ab": get_num_atoms_bonds(structure),
                 }
 
-            cached = structure_cache[structure_id]
+            cached = cache[structure_id]
             results.append({
                 "class_id": class_id,
                 "class_structure": class_smarts,

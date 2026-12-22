@@ -1,7 +1,8 @@
-"""Convert a structure SMARTS to MOL."""
+"""Convert a structure SMARTS (or CXSMILES/SMILES fallback) to an RDKit query Mol."""
 
 from __future__ import annotations
 
+from rdkit import Chem
 from rdkit.Chem import Mol, MolFromSmarts, MolFromSmiles
 
 from smartclass.chem.helpers.check_mol import check_mol
@@ -11,32 +12,44 @@ __all__ = [
 ]
 
 
-def convert_smarts_to_mol(smarts: str) -> Mol | None:
-    """Convert a structure SMARTS to MOL.
+def convert_smarts_to_mol(smarts: str | None) -> Mol | None:
+    """Convert a SMARTS pattern (or CXSMILES/SMILES fallback) to an RDKit Mol.
+
+    SMARTS query molecules are intentionally *not* passed through full
+    ``SanitizeMol`` because valid query patterns (such as partial aromatic
+    rings) fail standard sanitization. Generic query properties (e.g.
+    CXSMARTS ``|$CAL_p$|`` atom labels) are activated automatically.
 
     Parameters
     ----------
-    smarts : str
-        SMARTS.
+    smarts : str | None
+        SMARTS, CXSMARTS, CXSMILES, or SMILES string.
 
     Returns
     -------
     Mol | None
-        MOL.
+        Compiled RDKit query Mol object, or ``None`` if parsing fails.
     """
+    if not smarts or not isinstance(smarts, str):
+        return None
+
     # Try SMARTS first; if that fails, fall back to SMILES/CXSMILES parsing.
     mol = MolFromSmarts(smarts)
-    if mol is None:
-        mol = MolFromSmiles(smarts)
+    if mol is not None:
+        mol.UpdatePropertyCache(strict=False)
+        Chem.GetSymmSSSR(mol)
+        Chem.SetGenericQueriesFromProperties(mol)
+        return mol
 
+    mol = MolFromSmiles(smarts)
     if mol is None:
         return None
 
     mol, errors = check_mol(mol)
-
     if errors:
         return None
 
+    Chem.SetGenericQueriesFromProperties(mol)
     return mol
 
 

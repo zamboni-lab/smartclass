@@ -1,4 +1,4 @@
-"""Check MOL."""
+"""Check MOL validity."""
 
 from __future__ import annotations
 
@@ -9,20 +9,23 @@ __all__ = [
 ]
 
 
-def check_mol(mol: Mol) -> tuple[Mol, list[str]]:
+def check_mol(mol: Mol | None) -> tuple[Mol | None, list[str]]:
     """Perform chemical validity checks on an RDKit Mol object.
 
     Parameters
     ----------
-    mol : Mol
+    mol : Mol | None
         Molecule object.
 
     Returns
     -------
-    tuple[Mol, list[str]]
-        Tuple of (mol, list of error strings if any).
+    tuple[Mol | None, list[str]]
+        Tuple of ``(mol, list of error strings)``.
     """
-    errors = []
+    if mol is None:
+        return None, ["Molecule is None"]
+
+    errors: list[str] = []
 
     try:
         SanitizeMol(mol)

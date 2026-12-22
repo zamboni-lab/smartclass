@@ -9,17 +9,20 @@ __all__ = [
 ]
 
 
-def convert_mol_to_inchikey(mol: Mol) -> str:
+def convert_mol_to_inchikey(mol: Mol | None) -> str | None:
     """Convert an RDKit Mol object to an InChIKey.
 
     Parameters
     ----------
-    mol : Mol
-        Mol object.
+    mol : Mol | None
+        RDKit Mol object.
 
     Returns
     -------
-    str
-        InChIKey string.
+    str | None
+        InChIKey string, or ``None`` if ``mol`` is ``None`` or conversion fails.
     """
-    return MolToInchiKey(mol)
+    if mol is None:
+        return None
+    result = MolToInchiKey(mol)
+    return result or None

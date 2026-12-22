@@ -4,37 +4,27 @@ from __future__ import annotations
 
 from rdkit.Chem import Mol, MolFromInchi
 
-from smartclass.chem.helpers.check_mol import check_mol
-
 __all__ = [
     "convert_inchi_to_mol",
 ]
 
 
-def convert_inchi_to_mol(inchi: str) -> Mol | None:
-    """Convert a structure InChI to MOL.
+def convert_inchi_to_mol(inchi: str | None) -> Mol | None:
+    """Convert a structure InChI to an RDKit Mol object.
 
     Parameters
     ----------
-    inchi : str
-        InChI.
+    inchi : str | None
+        InChI string.
 
     Returns
     -------
     Mol | None
-        MOL.
+        Sanitized RDKit Mol object, or ``None`` if conversion fails.
     """
-    mol = MolFromInchi(inchi)
-
-    if mol is None:
+    if not inchi or not isinstance(inchi, str):
         return None
-
-    mol, errors = check_mol(mol)
-
-    if errors:
-        return None
-
-    return mol
+    return MolFromInchi(inchi)
 
 
 if __name__ == "__main__":

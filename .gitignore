@@ -1,7 +1,16 @@
-docs/
+/docs/*
+!/docs/assets/
 great-docs/
 scratch/
 .coverage
+.env
+.venv/
+__pycache__/
+.pytest_cache/
+.ruff_cache/
+coverage_html_report/
+dist/
+build/
 .idea/
 .quarto/
 .tox/

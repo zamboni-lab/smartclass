@@ -78,3 +78,98 @@ class TestSearchClasses(unittest.TestCase):
 
         self.assertEqual(len(results), 1)
         self.assertEqual(results[0]["class_id"], "carboxylic_acid_specific")
+
+    def test_cxsmarts_generic_matcher_query_1a(self) -> None:
+        """CXSMARTS generic label CAL_p matches cyclohexyl but rejects propyl and phenyl."""
+        classes_tsv = (
+            Path(__file__).resolve().parent.parent
+            / "smartclass"
+            / "data"
+            / "classes_smarts.tsv"
+        )
+        results = search_classes(
+            classes_file=str(classes_tsv),
+            classes_name_id="class_id",
+            classes_name_smarts="class_smarts",
+            closest_only=False,
+            include_hierarchy=False,
+            smiles=[
+                "C1CCCCC1c1nc2ncccc2[nH]1",  # cyclohexyl -> matches Query_1a
+                "CCCc1nc2ncccc2[nH]1",  # propyl -> should not match Query_1a
+                "c1ccccc1c1nc2ncccc2[nH]1",  # phenyl -> should not match Query_1a
+            ],
+            export=False,
+        )
+        matched_q1a = {
+            str(row["structure_inchikey"])
+            for row in results
+            if row["class_id"] == "Query_1a"
+        }
+        self.assertEqual(matched_q1a, {"VAXHIKQQKBIVHH-UHFFFAOYSA-N"})
+
+
+class TestBfsSearchAndCheckClassification(unittest.TestCase):
+    """Test BFS traversal edge cases and check_classification validation."""
+
+    def test_bfs_patternless_intermediate_node_and_substruct_library(self) -> None:
+        """BFS still searches children of patternless nodes and supports SubstructLibrary."""
+        from rdkit.Chem import SubstructMatchParameters, rdSubstructLibrary
+
+        from smartclass.chem.classification.bfs_search_classes_generator import (
+            bfs_search_classes_generator,
+        )
+        from smartclass.chem.conversion.convert_smiles_to_mol import (
+            convert_smiles_to_mol,
+        )
+
+        lib = rdSubstructLibrary.SubstructLibrary()
+        ethanol = convert_smiles_to_mol("CCO")
+        assert ethanol is not None
+        lib.AddMol(ethanol)
+
+        params = SubstructMatchParameters()
+        hierarchy = {
+            "root": ["middle_no_smarts"],
+            "middle_no_smarts": ["alcohol"],
+        }
+        classes = [{"alcohol": ["[CX4][OX2H]"]}]
+
+        results = list(
+            bfs_search_classes_generator(
+                classes=classes,
+                structures=lib,
+                params=params,
+                class_hierarchy=hierarchy,
+            ),
+        )
+        self.assertEqual(len(results), 1)
+        self.assertEqual(results[0]["class_id"], "alcohol")
+
+    def test_check_classification_guards(self) -> None:
+        """check_classification rejects missing columns and skips < 2 valid mols."""
+        from smartclass.chem.classification.check_classification import (
+            check_classification,
+        )
+        from smartclass.exceptions import DataLoadingError
+
+        with tempfile.TemporaryDirectory() as tmpdir:
+            bad_tsv = Path(tmpdir) / "bad.tsv"
+            bad_tsv.write_text("wrong_col\tother\nfoo\tbar\n", encoding="utf-8")
+            with self.assertRaises(DataLoadingError):
+                check_classification(classes=("A",), classified_mols=bad_tsv)
+
+            small_tsv = Path(tmpdir) / "small.tsv"
+            small_tsv.write_text(
+                "ParentName\tsmiles\nSingle\tCCO\nSingle\tINVALID_@@@\n",
+                encoding="utf-8",
+            )
+            res = check_classification(
+                classes=("Single", "Missing"),
+                classified_mols=small_tsv,
+            )
+            self.assertEqual(len(res), 2)
+            self.assertEqual(res[0]["class"], "Single")
+            self.assertEqual(res[0]["n"], 1)
+            self.assertEqual(res[0]["class_structure"], "")
+            self.assertEqual(res[1]["class"], "Missing")
+            self.assertEqual(res[1]["n"], 0)

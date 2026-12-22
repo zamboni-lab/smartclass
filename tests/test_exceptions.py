@@ -64,6 +64,14 @@ class TestSmartclassError(unittest.TestCase):
         self.assertEqual(exc.message, "Test error message")
         self.assertEqual(str(exc), "Test error message")
 
+    def test_truncate_non_string(self):
+        """Test _truncate handles non-string values safely."""
+        from smartclass.exceptions import _truncate
+
+        self.assertEqual(_truncate(12345), "12345")
+        self.assertEqual(_truncate(None), "None")
+        self.assertEqual(_truncate(10**20, max_length=5), "10000...")
+
 
 class TestDataLoadingError(unittest.TestCase):
     """Test DataLoadingError."""
@@ -96,6 +104,13 @@ class TestNetworkError(unittest.TestCase):
         exc = NetworkError("https://example.com", status_code=503)
 
         self.assertIn("503", str(exc))
+
+    def test_with_zero_status_code(self):
+        """Test status_code=0 is preserved in message."""
+        exc = NetworkError("https://example.com", status_code=0)
+
+        self.assertEqual(exc.status_code, 0)
+        self.assertIn("status 0", str(exc))
 
     def test_with_reason(self):
         """Test error with reason."""

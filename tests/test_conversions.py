@@ -80,6 +80,7 @@ class TestConvertMolToSmiles(unittest.TestCase):
         smiles = convert_mol_to_smiles(mol)
 
         self.assertIsInstance(smiles, str)
+        assert smiles is not None
         self.assertTrue(len(smiles) > 0)
 
 
@@ -100,6 +101,7 @@ class TestConvertMolToInchikey(unittest.TestCase):
         inchikey = convert_mol_to_inchikey(mol)
 
         self.assertIsInstance(inchikey, str)
+        assert inchikey is not None
         # InChIKey format: 14 chars + hyphen + 10 chars + hyphen + 1 char
         self.assertEqual(len(inchikey), 27)
         self.assertIn("-", inchikey)
@@ -164,6 +166,113 @@ class TestRoundTripConversions(unittest.TestCase):
             convert_mol_to_inchikey(mol1),
             convert_mol_to_inchikey(mol2),
         )
+
+
+class TestAdditionalConversions(unittest.TestCase):
+    """Test sanitize=False, SMARTS parsing, canonicalization, and None guards."""
+
+    def test_smiles_to_mol_sanitize_false(self) -> None:
+        """sanitize=False parses hypervalent/unsanitized SMILES without raising."""
+        from smartclass.chem.conversion.convert_smiles_to_mol import (
+            convert_smiles_to_mol,
+        )
+
+        # Pentavalent carbon fails standard sanitization but parses with sanitize=False
+        self.assertIsNone(convert_smiles_to_mol("C(C)(C)(C)(C)C", sanitize=True))
+        mol = convert_smiles_to_mol("C(C)(C)(C)(C)C", sanitize=False)
+        self.assertIsInstance(mol, Mol)
+
+    def test_smarts_to_mol_guards_and_all_mia_patterns(self) -> None:
+        """convert_smarts_to_mol handles empty/None and parses all 99 MIA patterns."""
+        from pathlib import Path
+
+        import polars
+
+        from smartclass.chem.conversion.convert_smarts_to_mol import (
+            convert_smarts_to_mol,
+        )
+
+        self.assertIsNone(convert_smarts_to_mol(None))
+        self.assertIsNone(convert_smarts_to_mol(""))
+
+        mia_path = (
+            Path(__file__).resolve().parent.parent
+            / "smartclass"
+            / "data"
+            / "mia_smarts.tsv"
+        )
+        df = polars.read_csv(mia_path, separator="\t")
+        self.assertEqual(len(df), 99)
+        failures = [
+            row["class_id"]
+            for row in df.iter_rows(named=True)
+            if convert_smarts_to_mol(row["class_smarts"]) is None
+        ]
+        self.assertEqual(failures, [])
+
+    def test_smiles_to_canonical_smiles_strips_isotopes(self) -> None:
+        """Canonical non-isomeric SMILES strips explicit isotopic labels and stereo."""
+        from smartclass.chem.conversion.convert_smiles_to_canonical_smiles import (
+            convert_smiles_to_canonical_smiles,
+        )
+
+        self.assertEqual(convert_smiles_to_canonical_smiles("[13CH3]C"), "CC")
+        self.assertEqual(
+            convert_smiles_to_canonical_smiles("N[C@@H](C)C(=O)O"),
+            "CC(N)C(=O)O",
+        )
+        self.assertIsNone(convert_smiles_to_canonical_smiles(None))
+        self.assertIsNone(convert_smiles_to_canonical_smiles(""))
+
+    def test_none_guards_across_conversions(self) -> None:
+        """All convert_*_to_* helpers return None safely for None inputs."""
+        from typing import Any, cast
+
+        from smartclass.chem.conversion import (
+            convert_inchi_to_inchikey,
+            convert_inchi_to_mass,
+            convert_inchi_to_mol,
+            convert_inchi_to_smiles,
+            convert_mol_to_cxsmiles,
+            convert_mol_to_formula,
+            convert_mol_to_inchi,
+            convert_mol_to_inchikey,
+            convert_mol_to_mass,
+            convert_mol_to_smarts,
+            convert_mol_to_smiles,
+            convert_molblock_to_mol,
+            convert_name_and_molblock_to_cxsmiles,
+            convert_smarts_to_mol,
+            convert_smiles_to_canonical_smiles,
+            convert_smiles_to_formula,
+            convert_smiles_to_inchi,
+            convert_smiles_to_mass,
+            convert_smiles_to_mol,
+        )
+
+        none_str = cast(Any, None)
+        self.assertIsNone(convert_inchi_to_inchikey(None))
+        self.assertIsNone(convert_inchi_to_mass(None))
+        self.assertIsNone(convert_inchi_to_mol(None))
+        self.assertIsNone(convert_inchi_to_smiles(None))
+        self.assertIsNone(convert_mol_to_cxsmiles(None))
+        self.assertIsNone(convert_mol_to_formula(None))
+        self.assertIsNone(convert_mol_to_inchi(None))
+        self.assertIsNone(convert_mol_to_inchikey(None))
+        self.assertIsNone(convert_mol_to_mass(None))
+        self.assertIsNone(convert_mol_to_smarts(None))
+        self.assertIsNone(convert_mol_to_smiles(None))
+        self.assertIsNone(convert_molblock_to_mol(None))
+        self.assertEqual(
+            convert_name_and_molblock_to_cxsmiles(("x", none_str)),
+            ("x", None),
+        )
+        self.assertIsNone(convert_smarts_to_mol(None))
+        self.assertIsNone(convert_smiles_to_canonical_smiles(None))
+        self.assertIsNone(convert_smiles_to_formula(None))
+        self.assertIsNone(convert_smiles_to_inchi(None))
+        self.assertIsNone(convert_smiles_to_mass(None))
+        self.assertIsNone(convert_smiles_to_mol(None))
 
 
 if __name__ == "__main__":

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import tempfile
 import unittest
 from pathlib import Path
 from unittest.mock import patch
@@ -63,21 +64,27 @@ class TestConfig(unittest.TestCase):
 
     def test_output_path_helper(self):
         """Test get_output_path returns correct path."""
-        config = Config()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            out_dir = Path(tmpdir) / "output"
+            config = Config(output_dir=out_dir)
 
-        path = config.get_output_path("test.tsv")
+            path = config.get_output_path("test.tsv")
 
-        self.assertIsInstance(path, Path)
-        self.assertTrue(str(path).endswith("test.tsv"))
+            self.assertIsInstance(path, Path)
+            self.assertEqual(path, out_dir / "test.tsv")
+            self.assertTrue(out_dir.is_dir())
 
     def test_cache_path_helper(self):
         """Test get_cache_path returns correct path."""
-        config = Config()
+        with tempfile.TemporaryDirectory() as tmpdir:
+            cache_dir = Path(tmpdir) / "cache"
+            config = Config(cache_dir=cache_dir)
 
-        path = config.get_cache_path("data.pkl")
+            path = config.get_cache_path("data.pkl")
 
-        self.assertIsInstance(path, Path)
-        self.assertTrue(str(path).endswith("data.pkl"))
+            self.assertIsInstance(path, Path)
+            self.assertEqual(path, cache_dir / "data.pkl")
+            self.assertTrue(cache_dir.is_dir())
 
 
 if __name__ == "__main__":

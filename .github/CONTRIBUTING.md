@@ -9,7 +9,7 @@ model for code contributions. Follow these steps:
 
 1. [Create a fork](https://help.github.com/articles/fork-a-repo) of the upstream
    repository at
-   [`zambonilab/smartclass`](https://github.com/zamboni-lab/smartclass) on your
+   [`zamboni-lab/smartclass`](https://github.com/zamboni-lab/smartclass) on your
    GitHub account (or in one of your organizations)
 2. [Clone your
    fork](https://docs.github.com/en/repositories/creating-and-managing-repositories/cloning-a-repository)
@@ -44,17 +44,11 @@ uv run prek run ty-check --all-files
 
 This project uses [`ruff`](https://github.com/astral-sh/ruff) for linting and
 formatting (configured in `pyproject.toml` under `[tool.ruff]`). Run the
-following commands to check and fix code style issues:
+following commands via `prek` to check and fix code style issues:
 
 ```sh
-# Check for lint issues
-uv run ruff check .
-
-# Auto-fix lint issues
-uv run ruff check --fix .
-
-# Format code
-uv run ruff format .
+# Check and fix lint, format, type-check, and security rules
+uv run prek run --all-files
 ```
 
 ### Logging

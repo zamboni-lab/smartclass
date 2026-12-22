@@ -42,28 +42,30 @@ smartclass/                  # source package
 ├── io/                      # file I/O: TSV/CSV/JSON, package data loading, results export
 ├── helpers/                 # utilities: CSV, formula, HTTP requests, logging
 ├── resources/               # external data: chebi, chembl, chemont, wikidata, lotus
-├── data/                    # bundled TSV lookup tables and SPARQL queries (38 .rq files)
-├── cli.py                   # Click CLI entry point (6 subcommands)
+├── data/                    # bundled TSV lookup tables and SPARQL queries (45 .rq files)
+├── cli.py                   # Click CLI entry point (7 subcommands)
 ├── config.py                # configuration (env vars: SMARTCLASS_*)
 ├── version.py               # VERSION constant
 └── __init__.py              # package exports
-tests/                       # pytest tests (14 files)
+tests/                       # pytest tests (15 files)
 notebooks/                   # standalone scripts + Quarto notebook
 scratch/                     # generated data (gitignored)
 docs/assets/                 # logo SVG/PNG brand assets (tracked)
+docs/ontology_guidelines.md  # ontology modeling notes (Issues #1, #2, #8)
 great-docs/                  # generated docs site (gitignored)
 ```
 
 ## CLI commands
 
-  | Command                     | Purpose                                                      |
-  | ---------                   | ---------                                                    |
-  | `querywikidata`             | Query Wikidata SPARQL endpoint, optionally transform results |
-  | `searchclasses`             | Classify SMILES against SMARTS-based classes                 |
-  | `searchclasses-all-sources` | Classify against SMARTS + SMILES + CXSMILES sources          |
-  | `combinecsvfiles`           | Combine multiple CSV/TSV files                               |
-  | `getlatestchembl`           | Download and process latest ChEMBL database                  |
-  | `loadpkgdata`               | Load and display bundled package data                        |
+  | Command                     | Purpose                                                                 |
+  | ---------                   | ---------                                                               |
+  | `querywikidata`             | Query Wikidata SPARQL endpoint (supports `--include-functional-groups`) |
+  | `searchclasses`             | Classify SMILES against SMARTS-based classes (`--output-suffix`)        |
+  | `searchclasses-all-sources` | Classify against SMARTS + SMILES + CXSMILES (`--output-suffix`)         |
+  | `improveclasshierarchy`     | Infer and refine `P279` class-to-superclass links                       |
+  | `combinecsvfiles`           | Combine multiple CSV/TSV files                                          |
+  | `getlatestchembl`           | Download and process latest ChEMBL database                             |
+  | `loadpkgdata`               | Load and display bundled package data                                   |
 
 CLI convention: `-v`/`--verbose` is a **group-level** option --- place it BEFORE
 the subcommand:

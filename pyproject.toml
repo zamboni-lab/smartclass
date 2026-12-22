@@ -115,6 +115,11 @@ py-modules = ["smartclass"]
 [tool.ty.rules]
 import-not-found = "ignore"
 
+[tool.uv]
+# sphinx 9.1.1 (resolved for Python 3.12) caps docutils<0.23, keeping vulnerable
+# docutils 0.22.4 (GHSA-c3cf-rq9c-2hg9, GHSA-v94f-35v7-v735) in the lockfile.
+override-dependencies = ["docutils>=0.23.1"]
+
 [tool.uv.build-backend]
 module-root = "."
 module-name = ["smartclass"]

@@ -1,3 +1,3 @@
-"""Smartclass classifies structures using SMARTS.testing."""
+"""Testing utilities for smartclass (reserved placeholder)."""
 
-# from smartclass.testing import *
+from __future__ import annotations

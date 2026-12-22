@@ -1,6 +1,6 @@
 #+ summary: Chemicals with malformed chemical formula
 #+ description: Chemicals with malformed chemical formula
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:
@@ -8,6 +8,9 @@
 #+   - Chemical formula
 #+   - Constraint
 
+PREFIX p: <http://www.wikidata.org/prop/>
+PREFIX pq: <http://www.wikidata.org/prop/qualifier/>
+PREFIX ps: <http://www.wikidata.org/prop/statement/>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
 #title: Chemicals with malformed chemical formula
@@ -19,6 +22,8 @@ SELECT DISTINCT ?structure ?formula ?smiles WHERE {
     ?structure wdt:P274 ?formula.
     ?structure wdt:P233 ?smiles.
     ?structure wdt:P31 ?classes.
-    wd:P274 wdt:P1793 ?constraint.
+    wd:P274 p:P2302 ?constraintStmt.
+    ?constraintStmt ps:P2302 wd:Q21502404;
+                    pq:P1793 ?constraint.
     FILTER(REPLACE(?formula, ?constraint, "") != "")
 }

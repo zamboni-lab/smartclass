@@ -32,8 +32,13 @@ def extract_lotus_smiles(input_path: Path | str, output_path: Path | str) -> Pat
     dst = Path(output_path)
     dst.parent.mkdir(parents=True, exist_ok=True)
 
-    lotus = polars.read_csv(src, columns=["structure_smiles"])
-    lotus = lotus.unique("structure_smiles").rename({"structure_smiles": "smiles"})
+    lotus = (
+        polars
+        .read_csv(src, columns=["structure_smiles"])
+        .drop_nulls("structure_smiles")
+        .unique("structure_smiles", maintain_order=True)
+        .rename({"structure_smiles": "smiles"})
+    )
     with gzip.open(dst, "wb") as handle:
         handle.write(lotus.write_csv().encode("utf-8"))
     return dst

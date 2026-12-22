@@ -1,4 +1,4 @@
-"""Convert chemical formula."""
+"""Convert chemical formula digits and charges to Unicode subscripts/superscripts."""
 
 from __future__ import annotations
 
@@ -38,50 +38,33 @@ _SUPERSCRIPT_MAP = {
 
 
 def convert_chemical_formula(text: str) -> str:
-    """Convert chemical formula.
+    """Convert ASCII chemical formula notation to Unicode subscripts/superscripts.
 
     Parameters
     ----------
     text : str
-        Text.
+        ASCII chemical formula (e.g. ``"C6H12O6"`` or ``"Fe+2"``).
 
     Returns
     -------
     str
-        Modified text.
+        Formatted Unicode formula (e.g. ``"C₆H₁₂O₆"`` or ``"Fe²⁺"``).
     """
 
-    def replace(match: re.Match) -> str:
-        """Matches subscripts.
-
-        Parameters
-        ----------
-        match : re.Match
-            Match object.
-
-        Returns
-        -------
-        str
-            Modified text.
-        """
+    def replace(match: re.Match[str]) -> str:
         number, symbol = match.groups()
-
         if number:
-            # Check if the number is preceded by `+` or `-`
-            prev_char = text[match.start(1) - 1 : match.start(1)]
-            if prev_char in "+-":
+            if match.start(1) > 0 and text[match.start(1) - 1] in ("+", "-"):
                 return "".join(_SUPERSCRIPT_MAP[char] for char in number)
-            else:
-                return "".join(_SUBSCRIPT_MAP[char] for char in number)
-        elif symbol:
-            return "".join(_SUPERSCRIPT_MAP[char] for char in symbol)
+            return "".join(_SUBSCRIPT_MAP[char] for char in number)
+        if symbol:
+            return _SUPERSCRIPT_MAP[symbol]
         return ""
 
     pattern = re.compile(r"(\d+)|([+-])")
     result = re.sub(pattern, replace, text)
-    # move `⁺` and `⁻` to the after the number (Wikidata formatting)
-    result = re.sub(r"(\⁺|\⁻)+([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", r"\2\1", result)
-
+    # Move `⁺` / `⁻` after the charge magnitude (Wikidata formatting)
+    result = re.sub(r"([⁺⁻]+)([⁰¹²³⁴⁵⁶⁷⁸⁹]+)", r"\2\1", result)
     return result
 
 

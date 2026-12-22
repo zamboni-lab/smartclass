@@ -18,12 +18,22 @@ __all__ = [
 ]
 
 
+def _parse_bool(value: str) -> bool:
+    """Parse a boolean environment variable string."""
+    lowered = value.strip().lower()
+    if lowered in {"1", "true", "yes", "on"}:
+        return True
+    if lowered in {"0", "false", "no", "off"}:
+        return False
+    raise ValueError(f"Invalid boolean value: {value!r}")
+
+
 @dataclass
 class Config:
     """Configuration settings for smartclass.
 
-    Settings can be overridden via environment variables prefixed with SMARTCLASS_.
-    For example, SMARTCLASS_OUTPUT_DIR=/path/to/output.
+    Settings can be overridden via environment variables prefixed with ``SMARTCLASS_``.
+    For example, ``SMARTCLASS_OUTPUT_DIR=/path/to/output``.
     """
 
     # Output settings
@@ -78,6 +88,10 @@ class Config:
             "CHEMBL_FP_LENGTH": ("chembl_fp_length", int),
             "CHEMBL_MAX_ATOMS": ("chembl_max_atoms", int),
             "CHEMBL_REPORT_INTERVAL": ("chembl_report_interval", int),
+            "CHEMBL_TAUTOMER_FINGERPRINTS": (
+                "chembl_tautomer_fingerprints",
+                _parse_bool,
+            ),
             "MCS_TIMEOUT": ("mcs_timeout", int),
             "MCS_THRESHOLD": ("mcs_threshold", float),
             "LOG_LEVEL": ("log_level", str),
@@ -94,11 +108,6 @@ class Config:
                     logger.warning(
                         f"Ignoring invalid environment override {env_var}={env_value!r}: {exc}",
                     )
-
-    def _ensure_directories(self) -> None:
-        """Create output and cache directories if they don't exist."""
-        self.output_dir.mkdir(parents=True, exist_ok=True)
-        self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     def get_output_path(self, filename: str) -> Path:
         """Get full path for an output file, creating ``output_dir`` if needed.
@@ -138,16 +147,7 @@ _config: Config | None = None
 
 
 def get_config() -> Config:
-    """Get the global configuration instance.
-
-    Creates a new Config instance on first call, then returns the same
-    instance on subsequent calls.
-
-    Returns
-    -------
-    Config
-        Config instance.
-    """
+    """Get the global configuration instance."""
     global _config
     if _config is None:
         _config = Config()
@@ -155,9 +155,6 @@ def get_config() -> Config:
 
 
 def reset_config() -> None:
-    """Reset the global configuration to None.
-
-    Useful for testing or when you need to reload configuration.
-    """
+    """Reset the global configuration to None."""
     global _config
     _config = None

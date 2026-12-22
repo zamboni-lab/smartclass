@@ -23,7 +23,7 @@ def load_pkg_data() -> tuple[DataFrame, DataFrame, DataFrame]:
     Returns
     -------
     tuple[DataFrame, DataFrame, DataFrame]
-        DataFrame containing the package data.
+        Tuple of ``(classes, mappings, mia)`` DataFrames.
     """
     classes = load_pkg_classes()
     mappings = load_pkg_mappings()

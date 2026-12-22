@@ -17,6 +17,7 @@ from smartclass.helpers.convert_chemical_formula import convert_chemical_formula
 from smartclass.helpers.convert_classyfire_dict import convert_classyfire_dict
 from smartclass.helpers.convert_list_of_dict import convert_list_of_dict
 from smartclass.helpers.download_file_if_not_exists import download_file_if_not_exists
+from smartclass.helpers.get_exact_relationships import get_exact_relationships
 from smartclass.helpers.get_request import get_request
 from smartclass.helpers.read_query import read_query
 from smartclass.helpers.sample_list import sample_list
@@ -31,6 +32,7 @@ __all__ = [
     "convert_classyfire_dict",
     "convert_list_of_dict",
     "download_file_if_not_exists",
+    "get_exact_relationships",
     "get_request",
     "read_query",
     "sample_list",

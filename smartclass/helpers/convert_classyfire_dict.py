@@ -1,8 +1,9 @@
-"""Converts the classyfire json into a CHEMONTID dictionary."""
+"""Extract CHEMONT IDs from a ClassyFire JSON file to a text file."""
 
 from __future__ import annotations
 
 import json
+from pathlib import Path
 
 from smartclass.logging import get_logger
 
@@ -17,22 +18,24 @@ def convert_classyfire_dict(
     classyfire_json: str = "scratch/classyfire.json",
     output: str = "scratch/chemontids.txt",
 ) -> None:
-    """Converts the classyfire json into a CHEMONTID dictionary.
+    """Write ``chemont_id`` values from a ClassyFire JSON list to a text file.
 
     Parameters
     ----------
     classyfire_json : str
-        Default is 'scratch/classyfire.json'.
+        Path to input ClassyFire JSON file. Default is ``'scratch/classyfire.json'``.
     output : str
-        Default is 'scratch/chemontids.txt'.
+        Path to output text file. Default is ``'scratch/chemontids.txt'``.
     """
-    with open(classyfire_json) as json_file:
+    with open(classyfire_json, encoding="utf-8") as json_file:
         data = json.load(json_file)
 
-    with open(output, "w") as txt_file:
+    output_path = Path(output)
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    with open(output_path, "w", encoding="utf-8") as txt_file:
         for item in data:
             chemont_id = item.get("chemont_id")
             if chemont_id:
                 txt_file.write(chemont_id + "\n")
 
-    logger.debug(f"CHEMONTIDs have been written to {output}")
+    logger.debug(f"CHEMONTIDs have been written to {output_path}")

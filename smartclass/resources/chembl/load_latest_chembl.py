@@ -41,7 +41,7 @@ def load_latest_chembl() -> rdSubstructLibrary.SubstructLibrary:
         with open(lib_path, "rb") as inf:
             sslib = pickle.load(inf)
         logger.info(f"SubstructLibrary loaded with {len(sslib)} molecules")
-    except (FileNotFoundError, pickle.PickleError):
+    except (FileNotFoundError, pickle.PickleError, EOFError):
         # If loading fails or library doesn't exist, download latest ChEMBL
         if os.path.exists(lib_path):
             os.remove(lib_path)  # Delete the corrupted library file

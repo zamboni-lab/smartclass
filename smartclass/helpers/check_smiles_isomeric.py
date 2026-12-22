@@ -1,4 +1,4 @@
-"""Check isomeric smiles."""
+"""Check isomeric SMILES and optionally canonicalize."""
 
 from __future__ import annotations
 
@@ -12,41 +12,45 @@ __all__ = [
     "check_smiles_isomeric",
 ]
 
+_ISOMERIC_SMILES_PATTERN = re.compile(
+    r"^[A-Za-z0-9+\-\*=#$:().>\\[\]%]*([@/\\]|\[\d)[A-Za-z0-9+\-\*=#$:().>@/\\[\]%]*$",
+)
+
 
 def check_smiles_isomeric(
-    smiles_isomeric: str,
+    smiles_isomeric: str | None,
     transform_to_canonical: bool = False,
 ) -> str | None:
-    """Check isomeric smiles.
+    """Check whether a SMILES string contains stereochemical or isotopic markers.
 
     Parameters
     ----------
-    smiles_isomeric : str
-        SMILES.
+    smiles_isomeric : str | None
+        Input SMILES string.
     transform_to_canonical : bool
-        False. Default is False.
+        When ``False`` (default), returns ``None`` for valid isomeric SMILES
+        and returns the input string when it lacks isomeric markers (used to
+        flag invalid entries in Wikidata ``P2017``).
+        When ``True``, returns the canonical non-isomeric SMILES for valid
+        inputs, or ``None`` if parsing fails.
 
     Returns
     -------
     str | None
-        SMILES.
+        Flagged non-isomeric string (when ``transform_to_canonical=False``),
+        canonicalized SMILES (when ``transform_to_canonical=True``), or ``None``.
     """
-    # COMMENT this could be updated live using
-    # """SELECT * WHERE { wd:P2017 wdt:P1793 ?reg. }"""
-    pattern = re.compile(
-        r"^[A-Za-z0-9+\-\*=#$:().>\\[\]%]*([@\/]|\[\d)[A-Za-z0-9+\-\*=#$:().>@\/\\[\]%]+",
-    )
-    # Use re.match to check if the molecular formula matches the pattern
-    if re.match(pattern, smiles_isomeric):
-        if transform_to_canonical is True:
-            return convert_smiles_to_canonical_smiles(smiles_isomeric)
-        else:
-            pass
-    else:
-        # Avoid unknown value
-        if "http" not in smiles_isomeric:
-            return smiles_isomeric
-    return None
+    if not smiles_isomeric or not isinstance(smiles_isomeric, str):
+        return None
+    if "http" in smiles_isomeric:
+        return None
+
+    if transform_to_canonical:
+        return convert_smiles_to_canonical_smiles(smiles_isomeric)
+
+    if _ISOMERIC_SMILES_PATTERN.match(smiles_isomeric):
+        return None
+    return smiles_isomeric
 
 
 if __name__ == "__main__":

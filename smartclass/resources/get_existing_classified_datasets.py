@@ -15,22 +15,24 @@ __all__ = [
 def get_existing_classified_datasets(
     existing_classified_datasets: dict | None = None,
 ) -> None:
-    """Get existing classified datasets.
+    """Download existing classified chemical datasets into ``scratch/``.
 
     Parameters
     ----------
     existing_classified_datasets : dict | None
-        None. Default is None.
+        Mapping of filename to URL string (or single-element list of URL string).
+        Uses bundled ``existing_classified_datasets.json`` when ``None``.
     """
     if existing_classified_datasets is None:
         existing_classified_datasets = load_pkg_file(
             "existing_classified_datasets.json",
         ).to_dict(as_series=False)
 
-    for name, url in existing_classified_datasets.items():
-        download_file_if_not_exists(url[0], os.path.join("scratch", name))
+    for name, value in existing_classified_datasets.items():
+        url = value[0] if isinstance(value, list) else value
+        if isinstance(url, str) and url:
+            download_file_if_not_exists(url, os.path.join("scratch", name))
 
 
-# Example usage:
 if __name__ == "__main__":
     get_existing_classified_datasets()

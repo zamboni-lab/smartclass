@@ -1,22 +1,34 @@
-"""Smartclass classifies structures using SMARTS.resources."""
+"""External data source loaders (ChEBI, ChEMBL, ChemOnt, LOTUS, Wikidata)."""
 
 from __future__ import annotations
 
-from smartclass.resources.chebi.extract_chebi import extract_chebi  # noqa:F401
-from smartclass.resources.chebi.get_chebi import get_chebi  # noqa:F401
+from smartclass.resources.chebi.extract_chebi import extract_chebi
+from smartclass.resources.chebi.get_chebi import get_chebi
+from smartclass.resources.chebi.match_chebi import match_chebi
 from smartclass.resources.chembl import (
-    get_latest_chembl,  # noqa:F401
-    latest_chembl_paths,  # noqa:F401
-    load_latest_chembl,  # noqa:F401
+    get_latest_chembl,
+    latest_chembl_paths,
+    load_latest_chembl,
 )
-from smartclass.resources.chemont import get_chemont  # noqa:F401
-from smartclass.resources.get_existing_classes import get_existing_classes  # noqa:F401
-from smartclass.resources.get_existing_classified_datasets import (  # noqa:F401
+from smartclass.resources.chemont import get_chemont
+from smartclass.resources.get_existing_classes import get_existing_classes
+from smartclass.resources.get_existing_classified_datasets import (
     get_existing_classified_datasets,
 )
+from smartclass.resources.lotus import extract_lotus_smiles
+from smartclass.resources.wikidata import query_wikidata, transforms
 
-# from .lotus import extract_smiles_lotus
-from smartclass.resources.wikidata import (
-    query_wikidata,  # noqa:F401
-    transforms,  # noqa:F401
-)
+__all__ = [
+    "extract_chebi",
+    "extract_lotus_smiles",
+    "get_chebi",
+    "get_chemont",
+    "get_existing_classes",
+    "get_existing_classified_datasets",
+    "get_latest_chembl",
+    "latest_chembl_paths",
+    "load_latest_chembl",
+    "match_chebi",
+    "query_wikidata",
+    "transforms",
+]

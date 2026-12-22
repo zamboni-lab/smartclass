@@ -6,7 +6,7 @@ Run with ``python -m smartclass.version``
 from __future__ import annotations
 
 import os
-from subprocess import CalledProcessError, check_output
+from subprocess import DEVNULL, CalledProcessError, check_output
 
 from smartclass.logging import get_logger
 
@@ -22,41 +22,23 @@ VERSION = "0.1.0"
 
 
 def get_git_hash() -> str:
-    """Get the :mod:`smartclass` git hash.
-
-    Returns
-    -------
-    str
-        Hash.
-    """
-    with open(os.devnull, "w") as devnull:
-        try:
-            ret = check_output(
-                ["git", "rev-parse", "HEAD"],
-                cwd=os.path.dirname(__file__),
-                stderr=devnull,
-            )
-        except CalledProcessError:
-            return "UNHASHED"
-        else:
-            return ret.strip().decode("utf-8")[:8]
+    """Get the :mod:`smartclass` short git commit hash."""
+    try:
+        ret = check_output(
+            ["git", "rev-parse", "HEAD"],
+            cwd=os.path.dirname(__file__),
+            stderr=DEVNULL,
+        )
+    except (CalledProcessError, OSError):
+        return "UNHASHED"
+    else:
+        return ret.strip().decode("utf-8")[:8]
 
 
 def get_version(with_git_hash: bool = False) -> str:
-    """Get the :mod:`smartclass` version string, including a git hash.
-
-    Parameters
-    ----------
-    with_git_hash : bool
-        Whether to append the current git hash. Default is False.
-
-    Returns
-    -------
-    str
-        Version string.
-    """
+    """Get the :mod:`smartclass` version string, optionally with git hash."""
     return f"{VERSION}-{get_git_hash()}" if with_git_hash else VERSION
 
 
 if __name__ == "__main__":
-    logger.debug(get_version(with_git_hash=True))
+    logger.info(get_version(with_git_hash=True))

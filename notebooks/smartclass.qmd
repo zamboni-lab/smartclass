@@ -29,7 +29,8 @@ format:
 
 ## Smartclass
 
-TODO Short intro
+`smartclass` classifies chemical structures using SMARTS patterns against
+chemical class definitions sourced from Wikidata or custom TSV/CSV files.
 
 ## Get started
 
@@ -86,10 +87,6 @@ uv run smartclass -v searchclasses -s "O=C1OC2CC3C(C=C(OC)C(=O)C3(C)C4C(=O)C(OC)
 uv run smartclass searchclasses -i smartclass/data/bitter_smiles.tsv -c scratch/wikidata_classes_smarts.tsv
 ```
 
-(Results are saved in different formats in `scratch/results...`)
-
-```{r, output=TRUE}
-#| label: WIP
-
-message("Development follows...")
-```
+Results are exported to `output/results_by_class.tsv` and
+`output/results_by_structure.tsv` (override via `--output-dir` or
+`SMARTCLASS_OUTPUT_DIR`).

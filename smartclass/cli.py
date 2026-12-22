@@ -4,9 +4,9 @@ Why does this file exist, and why not put this in ``__main__``?
 You might be tempted to import things from ``__main__`` later,
 but that will cause problems--the code will get executed twice:
 
-- When you run ``python3 -m smartclass`` python will execute``__main__.py`` as a script.
+- When you run ``python3 -m smartclass`` python will execute ``__main__.py`` as a script.
   That means there won't be any ``smartclass.__main__`` in ``sys.modules``.
-- When you import __main__ it will get executed again (as a module) because
+- When you import ``__main__`` it will get executed again (as a module) because
   there's no ``smartclass.__main__`` in ``sys.modules``.
 
 .. seealso:: https://click.palletsprojects.com/en/8.1.x/setuptools/#setuptools-integration
@@ -14,10 +14,11 @@ but that will cause problems--the code will get executed twice:
 
 from __future__ import annotations
 
+import importlib.resources
+import os
 from pathlib import Path
 
 import click
-import importlib_resources
 
 from smartclass.config import get_config
 from smartclass.logging import configure_logging, get_logger
@@ -29,49 +30,30 @@ __all__ = [
 
 logger = get_logger(__name__)
 
-
-def _bundled_query_path(filename: str) -> Path:
-    """Resolve a bundled ``.rq`` query file inside ``smartclass.data``."""
-    return Path(
-        str(importlib_resources.files("smartclass.data") / "queries" / filename),
-    )
-
-
 # Default values as constants for maintainability
 DEFAULT_ID_COLUMN = "class"
 DEFAULT_SMARTS_COLUMN = "structure"
 DEFAULT_WIKIDATA_ENDPOINT = "https://query.wikidata.org/sparql"
-DEFAULT_QUERY_FILE = _bundled_query_path("classes_smarts.rq")
-DEFAULT_QUERY_OUTPUT = Path("scratch/wikidata_classes_smarts.tsv")
 DEFAULT_CLASS_FILE_SMARTS = Path("scratch/wikidata_classes_smarts.tsv")
-DEFAULT_CLASS_FILE_SMILES = Path("scratch/wikidata_classes_smiles.tsv")
+DEFAULT_CLASS_FILE_SMILES = Path("scratch/wikidata_classes_smiles_canonical.tsv")
 DEFAULT_CLASS_FILE_CXSMILES = Path("scratch/wikidata_classes_cxsmiles.tsv")
-DEFAULT_CLASS_QUERY_BATCH: tuple[tuple[Path, Path], ...] = (
+DEFAULT_CLASS_QUERY_BATCH: tuple[tuple[str, Path], ...] = (
+    ("classes_cxsmiles.rq", Path("scratch/wikidata_classes_cxsmiles.tsv")),
+    ("classes_smarts.rq", Path("scratch/wikidata_classes_smarts.tsv")),
     (
-        _bundled_query_path("classes_cxsmiles.rq"),
-        Path("scratch/wikidata_classes_cxsmiles.tsv"),
-    ),
-    (
-        _bundled_query_path("classes_smarts.rq"),
-        Path("scratch/wikidata_classes_smarts.tsv"),
-    ),
-    (
-        _bundled_query_path("classes_smiles_canonical.rq"),
+        "classes_smiles_canonical.rq",
         Path("scratch/wikidata_classes_smiles_canonical.tsv"),
     ),
     (
-        _bundled_query_path("classes_smiles_isomeric.rq"),
+        "classes_smiles_isomeric.rq",
         Path("scratch/wikidata_classes_smiles_isomeric.tsv"),
     ),
-    (
-        _bundled_query_path("classes_taxonomy.rq"),
-        Path("scratch/wikidata_classes_taxonomy.tsv"),
-    ),
+    ("classes_taxonomy.rq", Path("scratch/wikidata_classes_taxonomy.tsv")),
 )
 
 
 @click.group()
-@click.version_option()
+@click.version_option(prog_name="smartclass")
 @click.option(
     "-v",
     "--verbose",
@@ -91,9 +73,14 @@ def main(verbose: int) -> None:
         # Query Wikidata for chemical classes
         smartclass querywikidata -q query.rq -o output.tsv
     """
-    # Configure logging based on verbosity
-    log_levels = {0: "WARNING", 1: "INFO", 2: "DEBUG"}
-    level = log_levels.get(min(verbose, 2), "DEBUG")
+    if verbose >= 2:
+        level = "DEBUG"
+    elif verbose == 1:
+        level = "INFO"
+    elif os.environ.get("SMARTCLASS_LOG_LEVEL"):
+        level = get_config().log_level
+    else:
+        level = "WARNING"
     configure_logging(level=level, force=True)
 
 
@@ -113,14 +100,28 @@ def main(verbose: int) -> None:
     help="Output file path.",
     required=True,
 )
-def combinecsvfiles(input_file: tuple[Path, ...], output: Path) -> None:
+@click.option(
+    "--separator",
+    type=str,
+    default=None,
+    help="Field separator (inferred from file extension when omitted).",
+)
+def combinecsvfiles(
+    input_file: tuple[Path, ...],
+    output: Path,
+    separator: str | None,
+) -> None:
     """Combine multiple CSV/TSV files into one.
 
-    Merges rows from multiple input files with the same schema.
+    Merges rows from multiple input files.
     """
     from smartclass.helpers import combine_csv_files
 
-    combine_csv_files([str(path) for path in input_file], str(output))
+    combine_csv_files(
+        [str(path) for path in input_file],
+        str(output),
+        separator=separator,
+    )
     click.echo(f"Combined {len(input_file)} files -> {output}")
 
 
@@ -128,38 +129,35 @@ def combinecsvfiles(input_file: tuple[Path, ...], output: Path) -> None:
 @click.option(
     "-f",
     "--fp-len",
-    type=int,
-    default=2048,
-    show_default=True,
-    help="Fingerprint length for molecular fingerprints.",
+    type=click.IntRange(min=1),
+    default=None,
+    help="Fingerprint length for molecular fingerprints (defaults to config).",
 )
 @click.option(
     "-m",
     "--max-atoms",
-    type=int,
-    default=50,
-    show_default=True,
-    help="Maximum number of atoms in molecules to process.",
+    type=click.IntRange(min=1),
+    default=None,
+    help="Maximum number of atoms in molecules to process (defaults to config).",
 )
 @click.option(
     "-r",
     "--report-interval",
-    type=int,
-    default=50000,
-    show_default=True,
-    help="Progress reporting interval (number of molecules).",
+    type=click.IntRange(min=1),
+    default=None,
+    help="Progress reporting interval (defaults to config).",
 )
 @click.option(
     "-t",
     "--tautomer-fingerprints/--no-tautomer-fingerprints",
-    default=True,
-    help="Include tautomer fingerprints in output.",
+    default=None,
+    help="Include tautomer fingerprints in output (defaults to config).",
 )
 def getlatestchembl(
-    fp_len: int,
-    max_atoms: int,
-    report_interval: int,
-    tautomer_fingerprints: bool,
+    fp_len: int | None,
+    max_atoms: int | None,
+    report_interval: int | None,
+    tautomer_fingerprints: bool | None,
 ) -> None:
     """Download and process the latest ChEMBL database.
 
@@ -168,8 +166,22 @@ def getlatestchembl(
     """
     from smartclass.resources.chembl import get_latest_chembl
 
+    cfg = get_config()
     click.echo("Downloading and processing ChEMBL...")
-    get_latest_chembl(fp_len, max_atoms, report_interval, tautomer_fingerprints)
+    get_latest_chembl(
+        fp_len=fp_len if fp_len is not None else cfg.chembl_fp_length,
+        max_atoms=max_atoms if max_atoms is not None else cfg.chembl_max_atoms,
+        report_interval=(
+            report_interval
+            if report_interval is not None
+            else cfg.chembl_report_interval
+        ),
+        tautomer_fingerprints=(
+            tautomer_fingerprints
+            if tautomer_fingerprints is not None
+            else cfg.chembl_tautomer_fingerprints
+        ),
+    )
     click.echo("ChEMBL processing complete.")
 
 
@@ -198,8 +210,8 @@ def loadpkgdata() -> None:
     type=click.Path(path_type=Path),
     default=None,
     help=(
-        "Path to SPARQL query file (.rq). If omitted with --output, the command "
-        "runs the default class query batch."
+        "Path to SPARQL query file (.rq). Omit both --query and --output "
+        "to run the default class query batch."
     ),
 )
 @click.option(
@@ -208,8 +220,8 @@ def loadpkgdata() -> None:
     type=click.Path(path_type=Path),
     default=None,
     help=(
-        "Output file path (CSV or TSV based on extension). Requires --query. "
-        "If omitted with --query, the command runs the default class query batch."
+        "Output file path (CSV or TSV based on extension). Must be paired "
+        "with --query; omit both to run the default class query batch."
     ),
 )
 @click.option(
@@ -226,7 +238,7 @@ def loadpkgdata() -> None:
         sorted(TRANSFORM_FUNCTIONS),
         case_sensitive=False,
     ),
-    help="Apply a transformation to query results (e.g., check_smiles, transform_inchi_to_inchikey, transform_smiles_to_inchi).",
+    help="Apply a transformation to query results (single-query mode only).",
 )
 @click.option(
     "-u",
@@ -258,48 +270,53 @@ def querywikidata(
     from smartclass.resources.wikidata import query_wikidata
 
     resolved_url = url or get_config().wikidata_endpoint
-    query_path = query or DEFAULT_QUERY_FILE
-    output_path = output or DEFAULT_QUERY_OUTPUT
 
-    # No explicit query/output -> run the default batch used in maintenance workflows.
     if query is None and output is None:
-        for default_query, default_output in DEFAULT_CLASS_QUERY_BATCH:
-            if not default_query.exists() or not default_query.is_file():
-                raise click.UsageError(
-                    f"Query file not found: {default_query}.",
-                )
-            default_output.parent.mkdir(parents=True, exist_ok=True)
-            query_wikidata(
-                str(default_query),
-                str(default_output),
-                remove_prefix,
-                transform,
-                resolved_url,
+        if transform is not None:
+            raise click.UsageError(
+                "--transform cannot be used with the default batch query; "
+                "specify both --query and --output.",
             )
+        for query_filename, default_output in DEFAULT_CLASS_QUERY_BATCH:
+            ref = (
+                importlib.resources.files("smartclass.data")
+                / "queries"
+                / query_filename
+            )
+            with importlib.resources.as_file(ref) as default_query:
+                if not default_query.is_file():
+                    raise click.UsageError(f"Query file not found: {default_query}.")
+                default_output.parent.mkdir(parents=True, exist_ok=True)
+                query_wikidata(
+                    str(default_query),
+                    str(default_output),
+                    remove_prefix,
+                    None,
+                    resolved_url,
+                )
             click.echo(f"Results saved to: {default_output}")
         return
 
-    # Explicit single-query mode requires both query and output.
     if query is None or output is None:
         raise click.UsageError(
-            "Provide both --query and --output for single-query mode, or omit both to run the default batch.",
+            "Provide both --query and --output for single-query mode, "
+            "or omit both to run the default batch.",
         )
 
-    if not query_path.exists() or not query_path.is_file():
+    if not query.exists() or not query.is_file():
         raise click.UsageError(
-            f"Query file not found: {query_path}. Provide --query with a valid .rq file.",
+            f"Query file not found: {query}. Provide --query with a valid .rq file.",
         )
 
-    output_path.parent.mkdir(parents=True, exist_ok=True)
-
+    output.parent.mkdir(parents=True, exist_ok=True)
     query_wikidata(
-        str(query_path),
-        str(output_path),
+        str(query),
+        str(output),
         remove_prefix,
         transform,
         resolved_url,
     )
-    click.echo(f"Results saved to: {output_path}")
+    click.echo(f"Results saved to: {output}")
 
 
 @main.command()
@@ -307,7 +324,7 @@ def querywikidata(
     "-c",
     "--classes-file",
     type=click.Path(exists=True, path_type=Path),
-    help="TSV file with chemical class definitions (class, structure columns).",
+    help="TSV/CSV file with chemical class definitions.",
 )
 @click.option(
     "-d",
@@ -350,6 +367,18 @@ def querywikidata(
     default=True,
     help="Return only closest matching class per structure.",
 )
+@click.option(
+    "--output-dir",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Directory for output TSV files.",
+)
+@click.option(
+    "--export/--no-export",
+    default=True,
+    show_default=True,
+    help="Export classification results to TSV files.",
+)
 def searchclasses(
     classes_file: Path | None,
     classes_name_id: str,
@@ -358,6 +387,8 @@ def searchclasses(
     include_hierarchy: bool,
     input_smiles: Path | None,
     smiles: tuple[str, ...],
+    output_dir: Path | None,
+    export: bool,
 ) -> None:
     """Classify chemical structures against SMARTS-based classes.
 
@@ -387,6 +418,8 @@ def searchclasses(
         include_hierarchy=include_hierarchy,
         input_smiles=str(input_smiles) if input_smiles else None,
         smiles=list(smiles) if smiles else None,
+        export=export,
+        output_dir=output_dir,
     )
 
     click.echo(f"Classification complete. Found {len(results)} matches.")
@@ -459,7 +492,7 @@ def searchclasses_all_sources(
     """Classify structures against SMARTS, SMILES, and CXSMILES class sources.
 
     Runs three classification passes and combines the results,
-    adding a `class_source` field (`smarts`, `smiles`, `cxsmiles`).
+    adding a ``class_source`` field (``smarts``, ``smiles``, ``cxsmiles``).
     """
     from smartclass.chem.classification.search_classes import (
         export_classification_results,
@@ -471,7 +504,7 @@ def searchclasses_all_sources(
 
     class_sources: list[tuple[str, Path, str, str]] = [
         ("smarts", classes_smarts_file, "class", "structure"),
-        ("smiles", classes_smiles_file, "structure", "smiles"),
+        ("smiles", classes_smiles_file, "class", "structure"),
         ("cxsmiles", classes_cxsmiles_file, "class", "structure"),
     ]
 

@@ -18,7 +18,7 @@ def load_pkg_bitter_smiles() -> DataFrame:
     Returns
     -------
     DataFrame
-        SMILES.
+        DataFrame of bundled bitter compound SMILES strings.
     """
     # Was obtained using
     # SELECT DISTINCT ?smiles WHERE {

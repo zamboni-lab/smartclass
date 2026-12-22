@@ -59,6 +59,9 @@ def get_request(
     base_delay = base_delay if base_delay is not None else config.http_base_delay
     timeout = timeout if timeout is not None else config.http_timeout
 
+    if max_retries < 1:
+        raise ValueError(f"max_retries must be at least 1, got {max_retries}")
+
     headers = {
         "User-Agent": config.user_agent,
         "Accept": "application/sparql-results+json",
@@ -82,11 +85,28 @@ def get_request(
             )
             response.raise_for_status()
 
-            data = response.json()
+            try:
+                data = response.json()
+            except ValueError as e:
+                raise NetworkError(
+                    url=url,
+                    status_code=response.status_code,
+                    reason=f"Invalid JSON response: {e}",
+                ) from e
+            if not isinstance(data, dict):
+                raise NetworkError(
+                    url=url,
+                    status_code=response.status_code,
+                    reason="Expected JSON object from SPARQL endpoint",
+                )
             bindings = data.get("results", {}).get("bindings", [])
 
             results = [
-                {key: value["value"] for key, value in binding.items()}
+                {
+                    key: value["value"]
+                    for key, value in binding.items()
+                    if "value" in value
+                }
                 for binding in bindings
             ]
 
@@ -97,7 +117,7 @@ def get_request(
             # NOTE: `requests.Response.__bool__` is False for 4xx/5xx responses,
             # so test for None explicitly instead of truthiness.
             status_code = response.status_code if response is not None else None
-            retriable_codes = {429, 503}
+            retriable_codes = {429, 500, 502, 503, 504}
 
             if status_code in retriable_codes and attempt < max_retries - 1:
                 wait_time = base_delay * (2**attempt) + random.uniform(0, 1)
@@ -121,5 +141,4 @@ def get_request(
                     reason=str(e),
                 ) from e
 
-    # Should not reach here, but return empty list as safeguard
     return []

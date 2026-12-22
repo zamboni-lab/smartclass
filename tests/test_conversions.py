@@ -274,6 +274,59 @@ class TestAdditionalConversions(unittest.TestCase):
         self.assertIsNone(convert_smiles_to_mass(None))
         self.assertIsNone(convert_smiles_to_mol(None))
 
+    def test_remaining_conversion_paths(self) -> None:
+        """Test valid/invalid paths for InChIKey, CXSMILES, molblock, SMARTS fallback, and decimals=0."""
+        from rdkit import Chem
+
+        from smartclass.chem.conversion import (
+            convert_inchi_to_inchikey,
+            convert_mol_to_cxsmiles,
+            convert_molblock_to_mol,
+            convert_name_and_molblock_to_cxsmiles,
+            convert_smarts_to_mol,
+            convert_smiles_to_canonical_smiles,
+            format_mass,
+        )
+
+        self.assertEqual(
+            convert_inchi_to_inchikey("InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"),
+            "LFQSCWFLJHTTHZ-UHFFFAOYSA-N",
+        )
+        self.assertIsNone(convert_inchi_to_inchikey("not_an_inchi"))
+
+        enhanced = Chem.MolFromSmiles("C[C@H](O)F |&1:1|")
+        assert enhanced is not None
+        cx = convert_mol_to_cxsmiles(enhanced)
+        assert cx is not None
+        self.assertIn("|&1:1|", cx)
+
+        ethanol = Chem.MolFromSmiles("CCO")
+        assert ethanol is not None
+        self.assertEqual(convert_mol_to_cxsmiles(ethanol), "CCO")
+        self.assertIsNone(convert_mol_to_cxsmiles(Chem.Mol()))
+
+        self.assertEqual(format_mass(18.015, decimals=0), "18")
+        self.assertEqual(format_mass(100.0, decimals=0), "100")
+
+        molblock = Chem.MolToMolBlock(ethanol)
+        parsed = convert_molblock_to_mol(molblock)
+        assert parsed is not None
+        self.assertEqual(parsed.GetNumAtoms(), 3)
+        self.assertIsNone(convert_molblock_to_mol("not a molblock"))
+        name, cx_from_block = convert_name_and_molblock_to_cxsmiles(
+            ("ethanol", molblock),
+        )
+        self.assertEqual(name, "ethanol")
+        assert cx_from_block is not None
+        self.assertTrue(cx_from_block.startswith("CCO |"))
+
+        self.assertIsNone(convert_smarts_to_mol("[INVALID_SMARTS"))
+        ts_mol = convert_smarts_to_mol("[Ts]")
+        assert ts_mol is not None
+        self.assertEqual(ts_mol.GetAtomWithIdx(0).GetAtomicNum(), 117)
+
+        self.assertIsNone(convert_smiles_to_canonical_smiles("INVALID_SMILES"))
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -480,5 +480,510 @@ class TestOtherWikidataTransforms(unittest.TestCase):
         )
 
 
+class TestMassHelpersAndRemainingTransforms(unittest.TestCase):
+    """Test remaining _mass helpers, stereoisomer/InChIKey transforms, and None paths."""
+
+    def test_mass_helpers_and_replace_edge_cases(self) -> None:
+        """Cover scientific notation, integer decimals, non-QID unit, dummy, missing QID, unchanged, exact=False."""
+        from smartclass.resources.wikidata.transforms._mass import (
+            count_decimal_places,
+            parse_wikidata_mass,
+        )
+
+        self.assertEqual(count_decimal_places("1.25e2"), 2)
+        self.assertEqual(count_decimal_places("5E-3"), 0)
+        self.assertEqual(count_decimal_places("18"), 0)
+
+        self.assertEqual(
+            parse_wikidata_mass({"mass": "18.0", "unit": "dalton"}),
+            ("18.0", 18.0, "dalton", "+18.0U483261"),
+        )
+        self.assertIsNone(
+            transform_smiles_mass_to_smiles_mass({
+                "structure": "Q1",
+                "smiles": "*",
+                "mass": "10.0",
+            }),
+        )
+        self.assertIsNone(
+            transform_smiles_mass_to_smiles_mass({
+                "smiles": WATER_SMILES,
+                "mass": "99.0",
+            }),
+        )
+        self.assertIsNone(
+            transform_smiles_mass_to_smiles_mass({
+                "structure": "Q283",
+                "smiles": WATER_SMILES,
+                "mass": "18.010565",
+            }),
+        )
+        avg_replace = transform_smiles_mass_to_smiles_mass(
+            {
+                "structure": "Q283",
+                "smiles": WATER_SMILES,
+                "mass": "99.0",
+            },
+            exact=False,
+        )
+        self.assertEqual(
+            avg_replace,
+            {
+                "qid": "Q283",
+                "-P2067": "+99.0U483261",
+                "P2067": "+18.015U483261",
+                "S887": "Q123282952",
+            },
+        )
+        assert avg_replace is not None
+        self.assertNotIn("qal1013", avg_replace)
+
+    def test_stereoisomer_and_inchikey_transforms(self) -> None:
+        """Test entity/stereoisomer reclassification and InChI->InChIKey transforms."""
+        from smartclass.resources.wikidata.transforms import (
+            transform_entities_to_stereoisomers,
+            transform_inchi_to_inchikey,
+            transform_stereoisomers_to_entities,
+        )
+
+        self.assertEqual(
+            transform_entities_to_stereoisomers({
+                "structure": "http://www.wikidata.org/entity/Q1",
+                "smiles": "NC(C)C(=O)O",
+            }),
+            {"qid": "Q1", "-P31": "Q113145171", "P31": "Q59199015"},
+        )
+        self.assertIsNone(
+            transform_entities_to_stereoisomers({
+                "structure": "Q1",
+                "smiles": "N[C@@H](C)C(=O)O",
+            }),
+        )
+        self.assertIsNone(
+            transform_entities_to_stereoisomers({
+                "structure": "Q1",
+                "smiles": "INVALID@@@",
+            }),
+        )
+
+        self.assertEqual(
+            transform_stereoisomers_to_entities({
+                "structure": "http://www.wikidata.org/entity/Q1",
+                "smiles": "N[C@@H](C)C(=O)O",
+            }),
+            {"qid": "Q1", "P31": "Q113145171", "-P31": "Q59199015"},
+        )
+        self.assertIsNone(
+            transform_stereoisomers_to_entities({
+                "structure": "Q1",
+                "smiles": "NC(C)C(=O)O",
+            }),
+        )
+        self.assertIsNone(
+            transform_stereoisomers_to_entities({
+                "structure": "Q1",
+                "smiles": "INVALID@@@",
+            }),
+        )
+
+        self.assertEqual(
+            transform_inchi_to_inchikey({
+                "structure": "http://www.wikidata.org/entity/Q153",
+                "inchi": "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3",
+            }),
+            {
+                "qid": "Q153",
+                "P235": '"LFQSCWFLJHTTHZ-UHFFFAOYSA-N"',
+                "S887": "Q123137214",
+            },
+        )
+        self.assertIsNone(
+            transform_inchi_to_inchikey({"structure": "Q153", "inchi": "bad"}),
+        )
+
+    def test_remaining_none_and_unchanged_transform_paths(self) -> None:
+        """All transforms return None on invalid, missing, or already-normalized inputs."""
+        self.assertIsNone(
+            transform_formula_to_formula({
+                "structure": "Q153",
+                "smiles": "CCO",
+                "formula": "C₂H₆O",
+            }),
+        )
+        self.assertIsNone(
+            transform_inchi_mass_to_inchi_mass({
+                "structure": "Q1",
+                "inchi": "InChI=invalid",
+                "mass": "18.0",
+            }),
+        )
+        self.assertIsNone(
+            transform_inchi_to_smiles_canonical({"structure": "Q1", "inchi": "bad"}),
+        )
+        self.assertIsNone(
+            transform_inchi_to_smiles_isomeric({"structure": "Q1", "inchi": "bad"}),
+        )
+        self.assertIsNone(transform_smiles_c_to_smiles_c_tauto({"structure": "Q1"}))
+        self.assertIsNone(
+            transform_smiles_i_to_smiles_c({"structure": "Q1", "smiles_isomeric": ""}),
+        )
+        self.assertIsNone(transform_smiles_i_to_smiles_i_tauto({"structure": "Q1"}))
+        self.assertIsNone(
+            transform_smiles_i_to_smiles_i_tauto({
+                "structure": "Q1",
+                "smiles_isomeric": "N[C@@H](C)C(=O)O",
+            }),
+        )
+        self.assertIsNone(
+            transform_smiles_mass_to_smiles_mass({
+                "structure": "Q1",
+                "smiles": "INVALID@@@",
+                "mass": "18.0",
+            }),
+        )
+        self.assertIsNone(
+            transform_smiles_to_formula({"structure": "Q1", "smiles": "INVALID@@@"}),
+        )
+        self.assertIsNone(
+            transform_smiles_to_inchi({"structure": "Q1", "smiles": "INVALID@@@"}),
+        )
+        self.assertIsNone(
+            transform_smiles_to_inchi({
+                "structure": "Q153",
+                "smiles": "CCO",
+                "inchi": "InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3",
+            }),
+        )
+
+
+class TestMassAndTransformsMutationHardening(unittest.TestCase):
+    """Kill mutation survivors in _mass helpers, mass rounding, and transform fallbacks."""
+
+    def test_mass_helpers_boundaries_and_non_str(self) -> None:
+        """Test exact tolerances, unit QID parsing, bounds, and qualifier flags."""
+        from typing import Any, cast
+
+        from smartclass.resources.wikidata.transforms._mass import (
+            build_add_mass_record,
+            build_replace_mass_record,
+            count_decimal_places,
+            is_valid_average_mass,
+            parse_wikidata_mass,
+            strip_wikidata_prefix,
+        )
+
+        self.assertEqual(strip_wikidata_prefix(cast(Any, 123)), "")
+        self.assertEqual(strip_wikidata_prefix(""), "")
+        self.assertEqual(count_decimal_places("+1.25e-2"), 2)
+        self.assertEqual(count_decimal_places("-12.345"), 3)
+
+        self.assertIsNone(parse_wikidata_mass({"mass": 18.0}))
+        self.assertEqual(
+            parse_wikidata_mass({"mass": "-18.0", "unit": "Q483261"}),
+            ("-18.0", -18.0, "Q483261", "-18.0U483261"),
+        )
+        self.assertEqual(
+            parse_wikidata_mass({"mass": "18.0", "unit": "X123"}),
+            ("18.0", 18.0, "X123", "+18.0U483261"),
+        )
+        self.assertEqual(
+            parse_wikidata_mass({"mass": "18.0", "unit": "Q1"}),
+            ("18.0", 18.0, "Q1", "+18.0U1"),
+        )
+        self.assertEqual(
+            parse_wikidata_mass({"mass": "+18.0"}),
+            ("18.0", 18.0, "Q483261", "+18.0U483261"),
+        )
+        self.assertEqual(
+            parse_wikidata_mass({"mass": "18.0", "lower": "17.9"}),
+            ("18.0", 18.0, "Q483261", "+18.0U483261"),
+        )
+
+        # is_valid_average_mass boundaries: exact tol and default avg_tol (wd_decimals=2 -> 0.015)
+        self.assertTrue(is_valid_average_mass("18.0", 18.0, 18.25, 17.5, 0.25))
+        self.assertTrue(is_valid_average_mass("18.01", 18.01, 18.024, 17.99, 0.001))
+        self.assertFalse(is_valid_average_mass("18.01", 18.01, 18.026, 17.99, 0.001))
+        self.assertFalse(is_valid_average_mass("18.0", 18.0, 18.125, 17.875, 0.25))
+
+        # build_add_mass_record: empty qid/zero mass rejected; mass=0.5 allowed; exact=False default decimals
+        self.assertIsNone(build_add_mass_record("", 18.0, "Q113907573"))
+        self.assertIsNone(build_add_mass_record("Q1", 0.0, "Q113907573"))
+        self.assertEqual(
+            build_add_mass_record("Q283", 18.01528, "Q113907573", exact=False),
+            {"qid": "Q283", "P2067": "+18.015U483261", "S887": "Q113907573"},
+        )
+        self.assertEqual(
+            build_add_mass_record("Q1", 0.5, "Q113907573", include_qualifier=False),
+            {"qid": "Q1", "P2067": "+0.5U483261", "S887": "Q113907573"},
+        )
+        self.assertEqual(
+            build_add_mass_record("Q1", 18.010565, "Q113907573", decimals=4),
+            {
+                "qid": "Q1",
+                "P2067": "+18.0106U483261",
+                "qal1013": "Q3297559",
+                "S887": "Q113907573",
+            },
+        )
+
+        # build_replace_mass_record exact tolerance & decimal boundaries
+        base = {"structure": "Q1", "mass": "18.0", "unit": "Q483261"}
+        self.assertIsNone(
+            build_replace_mass_record(base, 18.25, 19.0, "Q113907573", tol=0.25),
+        )
+        self.assertIsNotNone(
+            build_replace_mass_record(base, 18.5, 19.0, "Q113907573", tol=0.25),
+        )
+        self.assertIsNone(
+            build_replace_mass_record(
+                {"structure": "Q1", "mass": "18.0106", "unit": "Q483261"},
+                18.010565,
+                18.015,
+                "Q113907573",
+                decimals=4,
+            ),
+        )
+        self.assertEqual(
+            build_replace_mass_record(
+                {"structure": "Q1", "mass": "18.015", "unit": "Q483261"},
+                18.010565,
+                18.015,
+                "Q113907573",
+                protect_average_mass=False,
+                include_qualifier=False,
+            ),
+            {
+                "qid": "Q1",
+                "-P2067": "+18.015U483261",
+                "P2067": "+18.010565U483261",
+                "S887": "Q113907573",
+            },
+        )
+        self.assertIsNone(
+            build_replace_mass_record(
+                {"structure": "Q1", "mass": "497.51002260000007", "unit": "Q483261"},
+                497.5100226,
+                503.446,
+                "Q113907573",
+                fix_overprecision=False,
+            ),
+        )
+        self.assertEqual(
+            build_replace_mass_record(
+                {"structure": "Q1", "mass": "0.1", "unit": "Q483261"},
+                0.5,
+                0.5,
+                "Q113907573",
+            ),
+            {
+                "qid": "Q1",
+                "-P2067": "+0.1U483261",
+                "P2067": "+0.5U483261",
+                "qal1013": "Q3297559",
+                "S887": "Q113907573",
+            },
+        )
+
+    def test_transforms_decimals_fallbacks_stereo_and_inchi_limit(self) -> None:
+        """Verify decimals/flag forwarding, canonical/isomeric fallbacks, stereo preservation, and 1500-char InChI cap."""
+        from smartclass.chem.conversion.convert_inchi_to_mass import (
+            convert_inchi_to_mass,
+        )
+
+        self.assertEqual(convert_inchi_to_mass(WATER_INCHI, decimals=4), 18.0106)
+        self.assertEqual(
+            transform_smiles_to_mass(
+                {"structure": "Q283", "smiles_canonical": WATER_SMILES},
+                decimals=4,
+                include_qualifier=False,
+            ),
+            {"qid": "Q283", "P2067": "+18.0106U483261", "S887": "Q113907573"},
+        )
+        self.assertEqual(
+            transform_smiles_to_average_mass(
+                {"structure": "Q283", "smiles_canonical": WATER_SMILES},
+                decimals=2,
+            ),
+            {"qid": "Q283", "P2067": "+18.02U483261", "S887": "Q113907573"},
+        )
+        self.assertEqual(
+            transform_inchi_to_mass(
+                {"structure": "Q283", "inchi": WATER_INCHI},
+                decimals=4,
+                include_qualifier=False,
+            ),
+            {"qid": "Q283", "P2067": "+18.0106U483261", "S887": "Q123137214"},
+        )
+        self.assertEqual(
+            transform_inchi_to_average_mass(
+                {"structure": "Q283", "inchi": WATER_INCHI},
+                decimals=2,
+            ),
+            {"qid": "Q283", "P2067": "+18.02U483261", "S887": "Q123137214"},
+        )
+        self.assertEqual(
+            transform_smiles_mass_to_smiles_mass(
+                {"structure": "Q283", "smiles": WATER_SMILES, "mass": "18.02"},
+                exact=False,
+                decimals=2,
+            ),
+            None,
+        )
+        self.assertEqual(
+            transform_smiles_mass_to_smiles_mass(
+                {"structure": "Q283", "smiles": WATER_SMILES, "mass": "99.0"},
+                exact=False,
+                decimals=2,
+            ),
+            {
+                "qid": "Q283",
+                "-P2067": "+99.0U483261",
+                "P2067": "+18.02U483261",
+                "S887": "Q123282952",
+            },
+        )
+        self.assertIsNone(
+            transform_smiles_mass_to_smiles_mass(
+                {"structure": "Q283", "smiles": WATER_SMILES, "mass": "19.0"},
+                tol=2.0,
+            ),
+        )
+        self.assertIsNotNone(
+            transform_smiles_mass_to_smiles_mass(
+                {"structure": "Q283", "smiles": WATER_SMILES, "mass": "18.015"},
+                protect_average_mass=False,
+                include_qualifier=False,
+            ),
+        )
+        self.assertEqual(
+            transform_inchi_mass_to_inchi_mass(
+                {"structure": "Q283", "inchi": WATER_INCHI, "mass": "99.0"},
+                exact=False,
+                decimals=2,
+            ),
+            {
+                "qid": "Q283",
+                "-P2067": "+99.0U483261",
+                "P2067": "+18.02U483261",
+                "S887": "Q123137214",
+            },
+        )
+        self.assertIsNone(
+            transform_inchi_mass_to_inchi_mass(
+                {"structure": "Q283", "inchi": WATER_INCHI, "mass": "19.0"},
+                tol=2.0,
+            ),
+        )
+        self.assertNotIn(
+            "qal1013",
+            transform_inchi_mass_to_inchi_mass(
+                {"structure": "Q283", "inchi": WATER_INCHI, "mass": "99.0"},
+                include_qualifier=False,
+            )
+            or {},
+        )
+        self.assertIsNotNone(
+            transform_inchi_mass_to_inchi_mass(
+                {"structure": "Q283", "inchi": WATER_INCHI, "mass": "18.015"},
+                protect_average_mass=False,
+            ),
+        )
+        self.assertIsNone(
+            transform_inchi_mass_to_inchi_mass(
+                {
+                    "structure": "Q83082221",
+                    "inchi": HEXABROMOETHANE_INCHI,
+                    "mass": "+497.51002260000007",
+                },
+                fix_overprecision=False,
+            ),
+        )
+
+        # smiles_canonical and smiles_isomeric fallbacks for formula & inchi
+        self.assertEqual(
+            transform_formula_to_formula({
+                "structure": "Q153",
+                "smiles_canonical": "CCO",
+                "formula": "C2H6O",
+            }),
+            {
+                "qid": "Q153",
+                "-P274": '"C2H6O"',
+                "P274": '"C₂H₆O"',
+                "S887": "Q113907573",
+            },
+        )
+        self.assertEqual(
+            transform_smiles_to_formula({
+                "structure": "Q153",
+                "smiles_isomeric": "CCO",
+            }),
+            {"qid": "Q153", "P274": '"C₂H₆O"', "S887": "Q123282952"},
+        )
+        self.assertEqual(
+            transform_smiles_to_formula({
+                "structure": "Q153",
+                "smiles_canonical": "CCO",
+            }),
+            {"qid": "Q153", "P274": '"C₂H₆O"', "S887": "Q113907573"},
+        )
+        self.assertEqual(
+            transform_smiles_to_inchi({
+                "structure": "Q153",
+                "smiles_isomeric": "CCO",
+            }),
+            {
+                "qid": "Q153",
+                "P234": '"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"',
+                "S887": "Q123282952",
+            },
+        )
+        self.assertEqual(
+            transform_smiles_to_inchi({
+                "structure": "Q153",
+                "smiles_canonical": "CCO",
+            }),
+            {
+                "qid": "Q153",
+                "P234": '"InChI=1S/C2H6O/c1-2-3/h3H,2H2,1H3"',
+                "S887": "Q113907573",
+            },
+        )
+
+        # Chiral tautomer verifies isomeric=False vs isomeric=True forwarding
+        chiral_taut_c = transform_smiles_c_to_smiles_c_tauto({
+            "structure": "Q10",
+            "smiles_canonical": "OC(=N)C[C@H](C)O",
+        })
+        assert chiral_taut_c is not None
+        self.assertNotIn("@", chiral_taut_c["P233"])
+
+        chiral_taut_i = transform_smiles_i_to_smiles_i_tauto({
+            "structure": "Q10",
+            "smiles_isomeric": "OC(=N)C[C@H](C)O",
+        })
+        assert chiral_taut_i is not None
+        self.assertIn("@", chiral_taut_i["P2017"])
+
+        # Exact 1500-character InChI length boundary (1499 allowed, 1500 skipped)
+        from unittest.mock import patch
+
+        with patch(
+            "smartclass.resources.wikidata.transforms.transform_smiles_to_inchi.convert_smiles_to_inchi",
+            return_value="InChI=1S/" + "a" * (1499 - 9),
+        ):
+            res_1499 = transform_smiles_to_inchi({"structure": "Q999", "smiles": "CCO"})
+        assert res_1499 is not None
+        self.assertIn("P234", res_1499)
+
+        with patch(
+            "smartclass.resources.wikidata.transforms.transform_smiles_to_inchi.convert_smiles_to_inchi",
+            return_value="InChI=1S/" + "a" * (1500 - 9),
+        ):
+            self.assertIsNone(
+                transform_smiles_to_inchi({"structure": "Q999", "smiles": "CCO"}),
+            )
+
+
 if __name__ == "__main__":
     unittest.main()

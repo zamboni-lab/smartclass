@@ -1,6 +1,6 @@
 #+ summary: Which are the structures with SMILES but no mass?
 #+ description: Which are the structures with SMILES but no mass?
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:

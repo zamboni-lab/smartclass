@@ -1,6 +1,6 @@
 #+ summary: Which are the structures with InChI but no isomeric SMILES?
 #+ description: Which are the structures with InChI but no isomeric SMILES?
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:
@@ -16,8 +16,6 @@ SELECT ?structure ?inchi WHERE {
     }
     ?structure wdt:P234 ?inchi.
     ?structure wdt:P31 ?classes.
-    OPTIONAL { ?structure wdt:P233 ?smiles_can. }
-    FILTER(!(BOUND(?smiles_can)))
     OPTIONAL { ?structure wdt:P2017 ?smiles_iso. }
     FILTER(!(BOUND(?smiles_iso)))
 }

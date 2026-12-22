@@ -1,3 +1,3 @@
-"""Smartclass classifies structures using SMARTS.examples."""
+"""Usage examples for smartclass (reserved placeholder)."""
 
-# from smartclass.examples import *
+from __future__ import annotations

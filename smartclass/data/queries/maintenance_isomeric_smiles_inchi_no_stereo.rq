@@ -1,6 +1,6 @@
 #+ summary: Which structures have an isomeric SMILES (P2017) but do not have an InChI stereo (or isotope) layer?
 #+ description: Which structures have an isomeric SMILES (P2017) but do not have an InChI stereo (or isotope) layer?
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:

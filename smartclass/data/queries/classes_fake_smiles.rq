@@ -1,6 +1,6 @@
-#+ summary: Chemical classes defined by SMARTS
-#+ description: Chemical classes defined by SMARTS
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ summary: Chemical classes defined by SMARTS (aliased as smiles for legacy compatibility)
+#+ description: Chemical classes defined by SMARTS (aliased as smiles for legacy compatibility)
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:
@@ -8,7 +8,7 @@
 
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-#title: Chemical classes defined by SMARTS
+#title: Chemical classes defined by SMARTS (aliased as smiles)
 SELECT * WHERE {
     VALUES ?instance {
         wd:Q15711994 # group of isomeric entities

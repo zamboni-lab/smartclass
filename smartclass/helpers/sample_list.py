@@ -24,6 +24,13 @@ def sample_list[T](items: list[T], max_samples: int = 1000) -> list[T]:
     -------
     list[T]
         List of randomly sampled items.
+
+    Raises
+    ------
+    ValueError
+        If ``max_samples`` is negative.
     """
+    if max_samples < 0:
+        raise ValueError(f"max_samples must be non-negative, got {max_samples}")
     sample_size = min(len(items), max_samples)
     return sample(items, sample_size)

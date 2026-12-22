@@ -1,6 +1,6 @@
-#+ summary: Stereoisomers with isomeric SMILES
-#+ description: Stereoisomers with isomeric SMILES
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ summary: Stereoisomers with canonical SMILES and InChI (no isomeric SMILES)
+#+ description: Stereoisomers with canonical SMILES and InChI (no isomeric SMILES)
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:
@@ -8,7 +8,7 @@
 
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-#title: Stereoisomers with isomeric SMILES
+#title: Stereoisomers with canonical SMILES and InChI (no isomeric SMILES)
 SELECT * WHERE {
     ?structure wdt:P31 wd:Q59199015.
     ?structure wdt:P233 ?smiles.

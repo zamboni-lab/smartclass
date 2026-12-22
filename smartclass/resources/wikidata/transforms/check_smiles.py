@@ -1,32 +1,30 @@
-"""Check SMILES."""
+"""Check SMILES validity."""
 
 from __future__ import annotations
 
 from smartclass.chem.conversion.convert_smiles_to_mol import convert_smiles_to_mol
+from smartclass.resources.wikidata.transforms._mass import strip_wikidata_prefix
 
 
 def check_smiles(result: dict) -> dict | None:
-    """Check if the SMILES string is chemically valid (valence, charges, etc.)
+    """Check whether a SMILES string is chemically valid.
 
     Parameters
     ----------
     result : dict
-        A single query result (dictionary).
+        Query result dictionary with ``structure`` and ``smiles``.
 
     Returns
     -------
     dict | None
-        Dictionary with full validity information.
+        ``{"qid": ..., "smiles": '"..."'}`` when the SMILES is invalid,
+        or ``None`` when it is valid.
     """
     smiles = result.get("smiles", "")
-    qid = result.get("structure", "").replace("http://www.wikidata.org/entity/", "")
-
-    mol = convert_smiles_to_mol(smiles)
-
-    if mol is None:
+    qid = strip_wikidata_prefix(result.get("structure"))
+    if convert_smiles_to_mol(smiles) is None:
         return {
             "qid": qid,
             "smiles": f'"{smiles}"',
         }
-    else:
-        return None
+    return None

@@ -1,17 +1,16 @@
 #+ summary: Chemical classes taxonomy
 #+ description: Chemical classes taxonomy
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:
 #+   - Chemical classes
 
+PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#>
 PREFIX wd: <http://www.wikidata.org/entity/>
 PREFIX wdt: <http://www.wikidata.org/prop/direct/>
-PREFIX wikibase: <http://wikiba.se/ontology#>
-PREFIX bd: <http://www.bigdata.com/rdf#>
 #title: Chemical classes taxonomy
-SELECT * WHERE {
+SELECT ?class ?classLabel ?instance ?parent ?parentLabel WHERE {
     VALUES ?instance {
         wd:Q15711994 # group of isomeric entities
         wd:Q17339814 # group or class of chemical substances
@@ -26,5 +25,12 @@ SELECT * WHERE {
     }
     ?class wdt:P31 ?instance.
     OPTIONAL { ?class wdt:P279 ?parent. }
-    SERVICE wikibase:label { bd:serviceParam wikibase:language "[AUTO_LANGUAGE],mul,en". }
+    OPTIONAL {
+        ?class rdfs:label ?classLabel.
+        FILTER(LANG(?classLabel) = "en")
+    }
+    OPTIONAL {
+        ?parent rdfs:label ?parentLabel.
+        FILTER(LANG(?parentLabel) = "en")
+    }
 }

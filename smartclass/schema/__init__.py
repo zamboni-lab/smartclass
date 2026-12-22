@@ -1,3 +1,3 @@
-"""Smartclass classifies structures using SMARTS.schema."""
+"""Data schemas for smartclass (reserved placeholder)."""
 
-# from smartclass.schema import *
+from __future__ import annotations

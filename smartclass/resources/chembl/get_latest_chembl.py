@@ -72,7 +72,11 @@ def get_latest_chembl(
 
         # Create and save the substructure library
         mols = rdSubstructLibrary.CachedTrustedSmilesMolHolder()
-        fps = rdSubstructLibrary.TautomerPatternHolder(fp_len)
+        fps = (
+            rdSubstructLibrary.TautomerPatternHolder(fp_len)
+            if tautomer_fingerprints
+            else rdSubstructLibrary.PatternHolder(fp_len)
+        )
 
         for smi, fp in data:
             mols.AddSmiles(smi)
@@ -90,6 +94,7 @@ def get_latest_chembl(
             pickle.dump(library, file)
     except Exception:
         logger.exception("Failed to process ChEMBL data")
+        raise
 
 
 if __name__ == "__main__":

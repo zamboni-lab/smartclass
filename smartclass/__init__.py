@@ -1,144 +1,189 @@
-"""Smartclass classifies structures using SMARTS.
+"""Smartclass classifies chemical structures using SMARTS patterns.
 
 This package provides tools for classifying chemical structures
 using SMARTS patterns against defined chemical classes.
 
 Example:
     >>> from smartclass.chem.classification import search_classes
-    >>> results = search_classes(smiles="CCO")  # Classify ethanol
+    >>> results = search_classes(smiles="CCO", export=False)  # Classify ethanol
 """
 
 from __future__ import annotations
 
 # Core modules
-from smartclass import (
-    api,  # noqa:F401
-    cli,  # noqa:F401
-    config,  # noqa:F401
-    exceptions,  # noqa:F401
-    version,  # noqa:F401
-)
-
-# Classification
+from smartclass import api, cli, config, exceptions, version
 from smartclass.chem.classification import (
-    bfs_search_classes_generator,  # noqa:F401
-    get_class_structures,  # noqa:F401
-    search_class,  # noqa:F401
-    search_classes,  # noqa:F401
+    bfs_search_classes_generator,
+    check_classification,
+    classify_mols,
+    export_classification_results,
+    get_class_structures,
+    search_class,
+    search_classes,
+    tqdm_bfs_search_classes_generator,
 )
-from smartclass.chem.conversion.convert_inchi_to_inchikey import (  # noqa:F401
+from smartclass.chem.conversion import (
     convert_inchi_to_inchikey,
-)
-from smartclass.chem.conversion.convert_inchi_to_mass import (
-    convert_inchi_to_mass,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_inchi_to_mol import (
-    convert_inchi_to_mol,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_inchi_to_smiles import (
-    convert_inchi_to_smiles,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_cxsmiles import (
-    convert_mol_to_cxsmiles,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_inchi import (
-    convert_mol_to_inchi,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_inchikey import (
-    convert_mol_to_inchikey,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_smarts import (
-    convert_mol_to_smarts,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_mol_to_smiles import (
-    convert_mol_to_smiles,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_molblock_to_mol import (
-    convert_molblock_to_mol,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_smarts_to_mol import (
-    convert_smarts_to_mol,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_smiles_to_canonical_smiles import (  # noqa:F401
+    convert_inchi_to_mass,
+    convert_inchi_to_mol,
+    convert_inchi_to_smiles,
+    convert_mol_to_cxsmiles,
+    convert_mol_to_formula,
+    convert_mol_to_inchi,
+    convert_mol_to_inchikey,
+    convert_mol_to_mass,
+    convert_mol_to_smarts,
+    convert_mol_to_smiles,
+    convert_molblock_to_mol,
+    convert_name_and_molblock_to_cxsmiles,
+    convert_smarts_to_mol,
     convert_smiles_to_canonical_smiles,
-)
-from smartclass.chem.conversion.convert_smiles_to_formula import (  # noqa:F401
     convert_smiles_to_formula,
+    convert_smiles_to_inchi,
+    convert_smiles_to_mass,
+    convert_smiles_to_mol,
+    format_mass,
 )
-from smartclass.chem.conversion.convert_smiles_to_inchi import (
-    convert_smiles_to_inchi,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_smiles_to_mass import (
-    convert_smiles_to_mass,  # noqa:F401
-)
-from smartclass.chem.conversion.convert_smiles_to_mol import (
-    convert_smiles_to_mol,  # noqa:F401
-)
-from smartclass.chem.helpers.check_missing_stereochemistry import (  # noqa:F401
+from smartclass.chem.helpers import (
+    canonicalize_smarts,
+    check_layers_from_inchi,
     check_missing_stereochemistry,
-)
-from smartclass.chem.helpers.enumerate_structures import (
-    enumerate_structures,  # noqa:F401
-)
-from smartclass.chem.helpers.fix_inchi_tautomerization import (
-    fix_inchi_tautomerization,  # noqa:F401
-)
-from smartclass.chem.helpers.get_num_atoms_bonds import get_num_atoms_bonds  # noqa:F401
-from smartclass.chem.helpers.get_num_matched_atoms_bonds import (  # noqa:F401
+    check_mol,
+    enumerate_structures,
+    fix_inchi_tautomerization,
+    get_num_atoms_bonds,
     get_num_matched_atoms_bonds,
+    remove_layers_from_inchi,
+    standardize,
 )
-from smartclass.chem.helpers.standardize import standardize  # noqa:F401
-from smartclass.chem.similarity.calculate_mcs import calculate_mcs  # noqa:F401
-from smartclass.config import get_config  # noqa:F401
-from smartclass.exceptions import SmartclassError  # noqa:F401
-from smartclass.helpers.check_smiles_contains_no_dot import (  # noqa:F401
+from smartclass.chem.similarity import (
+    calculate_mcs,
+    calculate_myopic_mces,
+    calculate_structural_similarity,
+)
+from smartclass.config import Config, get_config, reset_config
+from smartclass.exceptions import SmartclassError
+from smartclass.helpers import (
     check_smiles_contains_no_dot,
-)
-from smartclass.helpers.check_smiles_contains_no_isotope import (  # noqa:F401
     check_smiles_contains_no_isotope,
+    check_smiles_isomeric,
+    combine_csv_files,
+    convert_chemical_formula,
+    convert_classyfire_dict,
+    convert_list_of_dict,
+    download_file_if_not_exists,
+    get_exact_relationships,
+    get_request,
+    read_query,
+    sample_list,
+    split_csv,
 )
-from smartclass.helpers.check_smiles_isomeric import check_smiles_isomeric  # noqa:F401
-from smartclass.helpers.combine_csv_files import combine_csv_files  # noqa:F401
-from smartclass.helpers.convert_chemical_formula import (
-    convert_chemical_formula,  # noqa:F401
+from smartclass.io import (
+    export_dict_to_json,
+    export_results,
+    load_csv_from_path,
+    load_external_classes_file,
+    load_json_from_path,
+    load_json_from_url,
+    load_json_from_url_or_path,
+    load_pkg_bitter_smiles,
+    load_pkg_chemical_hierarchy,
+    load_pkg_classes,
+    load_pkg_data,
+    load_pkg_file,
+    load_pkg_mappings,
+    load_pkg_mia,
+    load_smiles,
+    load_tsv_from_path,
 )
-from smartclass.helpers.convert_classyfire_dict import (
-    convert_classyfire_dict,  # noqa:F401
-)
-from smartclass.helpers.convert_list_of_dict import convert_list_of_dict  # noqa:F401
-from smartclass.helpers.download_file_if_not_exists import (
-    download_file_if_not_exists,  # noqa:F401
-)
-from smartclass.helpers.get_request import get_request  # noqa:F401
-from smartclass.helpers.read_query import read_query  # noqa:F401
-from smartclass.helpers.sample_list import sample_list  # noqa:F401
-from smartclass.helpers.split_csv import split_csv  # noqa:F401
-from smartclass.io.export_dict_to_json import export_dict_to_json  # noqa:F401
-from smartclass.io.export_results import export_results  # noqa:F401
-from smartclass.io.load_csv_from_path import load_csv_from_path  # noqa:F401
-from smartclass.io.load_external_classes_file import (
-    load_external_classes_file,  # noqa:F401
-)
-from smartclass.io.load_json_from_path import load_json_from_path  # noqa:F401
-from smartclass.io.load_json_from_url import load_json_from_url  # noqa:F401
-from smartclass.io.load_json_from_url_or_path import (
-    load_json_from_url_or_path,  # noqa:F401
-)
-from smartclass.io.load_pkg_bitter_smiles import load_pkg_bitter_smiles  # noqa:F401
-from smartclass.io.load_pkg_chemical_hierarchy import (
-    load_pkg_chemical_hierarchy,  # noqa:F401
-)
-from smartclass.io.load_pkg_classes import load_pkg_classes  # noqa:F401
-from smartclass.io.load_pkg_data import load_pkg_data  # noqa:F401
-from smartclass.io.load_pkg_file import load_pkg_file  # noqa:F401
-from smartclass.io.load_pkg_mappings import load_pkg_mappings  # noqa:F401
-from smartclass.io.load_pkg_mia import load_pkg_mia  # noqa:F401
-from smartclass.io.load_smiles import load_smiles  # noqa:F401
-from smartclass.io.load_tsv_from_path import load_tsv_from_path  # noqa:F401
-from smartclass.logging import configure_logging, get_logger  # noqa:F401
-from smartclass.resources import (
-    chebi,  # noqa:F401
-    chembl,  # noqa:F401
-    chemont,  # noqa:F401
-    wikidata,  # noqa:F401
-)
+from smartclass.logging import configure_logging, get_logger
+from smartclass.resources import chebi, chembl, chemont, lotus, wikidata
+
+__all__ = [
+    "Config",
+    "SmartclassError",
+    "api",
+    "bfs_search_classes_generator",
+    "calculate_mcs",
+    "calculate_myopic_mces",
+    "calculate_structural_similarity",
+    "canonicalize_smarts",
+    "chebi",
+    "check_classification",
+    "check_layers_from_inchi",
+    "check_missing_stereochemistry",
+    "check_mol",
+    "check_smiles_contains_no_dot",
+    "check_smiles_contains_no_isotope",
+    "check_smiles_isomeric",
+    "chembl",
+    "chemont",
+    "classify_mols",
+    "cli",
+    "combine_csv_files",
+    "config",
+    "configure_logging",
+    "convert_chemical_formula",
+    "convert_classyfire_dict",
+    "convert_inchi_to_inchikey",
+    "convert_inchi_to_mass",
+    "convert_inchi_to_mol",
+    "convert_inchi_to_smiles",
+    "convert_list_of_dict",
+    "convert_mol_to_cxsmiles",
+    "convert_mol_to_formula",
+    "convert_mol_to_inchi",
+    "convert_mol_to_inchikey",
+    "convert_mol_to_mass",
+    "convert_mol_to_smarts",
+    "convert_mol_to_smiles",
+    "convert_molblock_to_mol",
+    "convert_name_and_molblock_to_cxsmiles",
+    "convert_smarts_to_mol",
+    "convert_smiles_to_canonical_smiles",
+    "convert_smiles_to_formula",
+    "convert_smiles_to_inchi",
+    "convert_smiles_to_mass",
+    "convert_smiles_to_mol",
+    "download_file_if_not_exists",
+    "enumerate_structures",
+    "exceptions",
+    "export_classification_results",
+    "export_dict_to_json",
+    "export_results",
+    "fix_inchi_tautomerization",
+    "format_mass",
+    "get_class_structures",
+    "get_config",
+    "get_exact_relationships",
+    "get_logger",
+    "get_num_atoms_bonds",
+    "get_num_matched_atoms_bonds",
+    "get_request",
+    "load_csv_from_path",
+    "load_external_classes_file",
+    "load_json_from_path",
+    "load_json_from_url",
+    "load_json_from_url_or_path",
+    "load_pkg_bitter_smiles",
+    "load_pkg_chemical_hierarchy",
+    "load_pkg_classes",
+    "load_pkg_data",
+    "load_pkg_file",
+    "load_pkg_mappings",
+    "load_pkg_mia",
+    "load_smiles",
+    "load_tsv_from_path",
+    "lotus",
+    "read_query",
+    "remove_layers_from_inchi",
+    "reset_config",
+    "sample_list",
+    "search_class",
+    "search_classes",
+    "split_csv",
+    "standardize",
+    "tqdm_bfs_search_classes_generator",
+    "version",
+    "wikidata",
+]

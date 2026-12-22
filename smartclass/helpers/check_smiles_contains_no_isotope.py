@@ -9,19 +9,20 @@ __all__ = [
 ]
 
 
-def check_smiles_contains_no_isotope(
-    smiles: str,
-) -> bool:
-    """Checks if SMILES contains no isotope.
+def check_smiles_contains_no_isotope(smiles: str | None) -> bool:
+    """Return True if a SMILES string contains no explicit isotopic atoms.
 
     Parameters
     ----------
-    smiles : str
-        SMILES.
+    smiles : str | None
+        SMILES string to check.
 
     Returns
     -------
     bool
-        SMILES meets the given criteria.
+        ``True`` if no isotopic mass prefix (such as ``[13C]`` or ``[2H]``)
+        is present, ``False`` otherwise (or if ``smiles`` is empty/None).
     """
-    return not re.search(r"[2-9]\]", smiles) and not re.search(r"\[[1-9]", smiles)
+    if not smiles or not isinstance(smiles, str):
+        return False
+    return not re.search(r"\[\d+", smiles)

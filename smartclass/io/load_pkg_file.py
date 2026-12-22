@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import importlib.resources
+from pathlib import Path
 from typing import TYPE_CHECKING
-
-import importlib_resources
 
 from smartclass.exceptions import DataLoadingError
 from smartclass.io.load_csv_from_path import load_csv_from_path
@@ -23,14 +23,14 @@ logger = get_logger(__name__)
 def load_pkg_file(file: str, directory: str = "smartclass.data") -> DataFrame:
     """Load data from a package-bundled file into a Polars DataFrame.
 
-        Supports TSV, CSV, and JSON file formats.
+    Supports TSV, CSV, and JSON file formats.
 
     Parameters
     ----------
     file : str
-        Name of the file to load (e.g., "classes_smarts.tsv").
+        Name of the file to load (e.g., ``"classes_smarts.tsv"``).
     directory : str
-        Defaults to "smartclass.data".
+        Package data module path. Default is ``"smartclass.data"``.
 
     Returns
     -------
@@ -43,22 +43,22 @@ def load_pkg_file(file: str, directory: str = "smartclass.data") -> DataFrame:
         If the file cannot be loaded or format is unsupported.
     """
     try:
-        ref = importlib_resources.files(directory) / file
-        with importlib_resources.as_file(ref) as path:
+        ref = importlib.resources.files(directory) / file
+        suffix = Path(file).suffix.lower()
+        with importlib.resources.as_file(ref) as path:
             path_str = str(path)
-            if file.endswith(".tsv"):
+            if suffix == ".tsv":
                 return load_tsv_from_path(path_str)
-            elif file.endswith(".csv"):
+            if suffix == ".csv":
                 return load_csv_from_path(path_str)
-            elif file.endswith(".json"):
+            if suffix == ".json":
                 from polars import DataFrame
 
                 return DataFrame(load_json_from_path(path_str))
-            else:
-                raise DataLoadingError(
-                    file,
-                    reason=f"Unsupported file format: {file.split('.')[-1]}",
-                )
+            raise DataLoadingError(
+                file,
+                reason=f"Unsupported file format: {suffix or 'none'}",
+            )
     except DataLoadingError:
         raise
     except Exception as e:

@@ -19,8 +19,13 @@ __all__ = [
 logger = get_logger(__name__)
 
 
-def download_file_if_not_exists(url: str, output: str) -> None:
-    """Download a file from the specified URL if it does not exist.
+def download_file_if_not_exists(
+    url: str,
+    output: str,
+    *,
+    known_hash: str | None = None,
+) -> None:
+    """Download a file from the specified URL if it does not already exist.
 
     Parameters
     ----------
@@ -28,6 +33,8 @@ def download_file_if_not_exists(url: str, output: str) -> None:
         Source URL to download.
     output : str
         Destination file path.
+    known_hash : str | None
+        Optional expected checksum for Pooch verification. Default is None.
 
     Raises
     ------
@@ -35,16 +42,20 @@ def download_file_if_not_exists(url: str, output: str) -> None:
         If downloading or writing the target file fails.
     """
     out_path = Path(output)
-    if out_path.exists():
+    if out_path.is_file() and out_path.stat().st_size > 0:
         logger.info(f"File already exists at {out_path}")
         return
 
     out_path.parent.mkdir(parents=True, exist_ok=True)
+    config = get_config()
     try:
-        fetcher = pooch.HTTPDownloader(timeout=get_config().http_timeout)
+        fetcher = pooch.HTTPDownloader(
+            timeout=config.http_timeout,
+            headers={"User-Agent": config.user_agent},
+        )
         pooch.retrieve(
             url=url,
-            known_hash=None,
+            known_hash=known_hash,
             fname=out_path.name,
             path=str(out_path.parent),
             downloader=cast(Any, fetcher),

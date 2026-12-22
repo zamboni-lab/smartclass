@@ -1,6 +1,6 @@
 #+ summary: Chemical classes defined by canonical SMILES
 #+ description: Chemical classes defined by canonical SMILES
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:
@@ -24,6 +24,6 @@ SELECT * WHERE {
     }
     ?class wdt:P31 ?instance.
     ?class wdt:P233 ?structure.
-    OPTIONAL { ?class p:P2017 ?isomeric. }
+    OPTIONAL { ?class wdt:P2017 ?isomeric. }
     FILTER(!(BOUND(?isomeric)))
 }

@@ -1,25 +1,37 @@
-"""Load tsv from path."""
+"""Load TSV file from path."""
 
 from __future__ import annotations
 
+from pathlib import Path
+
 from polars import DataFrame, read_csv
+
+from smartclass.exceptions import DataLoadingError
 
 __all__ = [
     "load_tsv_from_path",
 ]
 
 
-def load_tsv_from_path(path: str) -> DataFrame:
-    """Load tsv from path.
+def load_tsv_from_path(path: str | Path) -> DataFrame:
+    """Load a TSV file into a Polars DataFrame.
 
     Parameters
     ----------
-    path : str
-        Path of the file.
+    path : str | Path
+        Path to the TSV file.
 
     Returns
     -------
     DataFrame
-        DataFrame.
+        Loaded Polars DataFrame.
+
+    Raises
+    ------
+    DataLoadingError
+        If the file cannot be read.
     """
-    return read_csv(path, separator="\t")
+    try:
+        return read_csv(Path(path), separator="\t")
+    except Exception as exc:
+        raise DataLoadingError(str(path), reason=str(exc)) from exc

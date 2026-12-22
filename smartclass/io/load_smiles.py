@@ -21,50 +21,54 @@ def load_smiles(
     column: str = "smiles",
     limit: int | None = None,
 ) -> list[str]:
-    """Load unique SMILES strings from a CSV or TSV file.
+    """Load unique SMILES strings from a CSV or TSV file preserving order.
 
     Parameters
     ----------
     input : str | Path
         Path to the input file (CSV or TSV).
     column : str
-        Default is 'smiles'.
+        Column containing SMILES strings. Default is ``'smiles'``.
     limit : int | None
-        SMILES to return (for testing). Default is None.
+        Maximum number of unique SMILES to return. Default is None.
 
     Returns
     -------
     list[str]
-        SMILES strings.
+        Unique non-empty SMILES strings in first-seen order.
 
     Raises
     ------
-        DataLoadingError
-            If the file cannot be read or column not found.
+    DataLoadingError
+        If the file cannot be read, column is missing, or ``limit`` is negative.
     """
-    input_path = Path(input)
+    if limit is not None and limit < 0:
+        raise DataLoadingError(str(input), reason=f"limit must be >= 0, got {limit}")
 
+    input_path = Path(input)
     if not input_path.exists():
         raise DataLoadingError(str(input_path), reason="File not found")
 
-    try:
-        # Determine separator from file extension
-        separator = "\t" if input_path.suffix == ".tsv" else ","
+    if limit == 0:
+        return []
 
+    try:
+        separator = "\t" if input_path.suffix.lower() == ".tsv" else ","
         df = polars.read_csv(
             input_path,
             separator=separator,
             columns=[column],
+            schema_overrides={column: polars.String},
         )
+        df = df.filter(
+            polars.col(column).is_not_null()
+            & (polars.col(column).str.strip_chars() != ""),
+        )
+        series = df[column].unique(maintain_order=True)
+        if limit is not None:
+            series = series.head(limit)
 
-        # Filter out null/empty values
-        df = df.filter(df[column].is_not_null())
-
-        # Apply limit if specified (useful for testing)
-        if limit is not None and limit > 0:
-            df = df.head(limit)
-
-        unique_smiles = df[column].unique().to_list()
+        unique_smiles = series.to_list()
         logger.debug(f"Loaded {len(unique_smiles)} unique SMILES from {input_path}")
         return unique_smiles
 

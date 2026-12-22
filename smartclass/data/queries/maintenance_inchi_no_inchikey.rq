@@ -1,6 +1,6 @@
 #+ summary: Which are the structures with InChI but no InChIKey?
 #+ description: Which are the structures with InChI but no InChIKey?
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:

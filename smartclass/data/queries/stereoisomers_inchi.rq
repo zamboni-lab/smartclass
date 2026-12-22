@@ -1,6 +1,6 @@
 #+ summary: Stereoisomers with InChI
 #+ description: Stereoisomers with InChI
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:

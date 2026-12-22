@@ -3,16 +3,24 @@ from __future__ import annotations
 import polars as pl
 from rdkit import Chem
 
+from smartclass.chem.conversion.convert_smiles_to_canonical_smiles import (
+    convert_smiles_to_canonical_smiles,
+)
 from smartclass.chem.helpers.remove_layers_from_inchi import remove_layers_from_inchi
+from smartclass.logging import get_logger
+
+logger = get_logger(__name__)
+
+WIKIDATA_PREFIX = "http://www.wikidata.org/entity/"
 
 
 def match_smiles(smiles_1: str, smiles_2: str) -> bool:
+    """Return True if ``smiles_2`` matches ``smiles_1`` with chirality enabled."""
     mol_1 = Chem.MolFromSmiles(smiles_1)
     mol_2 = Chem.MolFromSmiles(smiles_2)
     if mol_1 is not None and mol_2 is not None:
         return mol_1.HasSubstructMatch(mol_2, useChirality=True)
-    else:
-        return False
+    return False
 
 
 LAYERS = ["b", "t", "m", "s"]
@@ -41,11 +49,12 @@ classes_df = (
     )
     .drop("instance")
     .with_columns(
-        pl.col("class").str.replace("http://www.wikidata.org/entity/(.)", "${1}"),
+        pl.col("class").str.strip_prefix(WIKIDATA_PREFIX),
+        pl.col("structure").str.strip_prefix(WIKIDATA_PREFIX),
     )
 )
 
-# Combine both stereoisomers and chemicals dfs
+# Combine stereoisomers and chemical entity datasets
 stereoisomers_canonical_df = stereoisomers_canonical_df.select(
     sorted(stereoisomers_canonical_df.columns),
 )
@@ -53,10 +62,6 @@ stereoisomers_isomeric_df = stereoisomers_isomeric_df.select(
     sorted(stereoisomers_isomeric_df.columns),
 )
 chemicals_df = chemicals_df.select(sorted(chemicals_df.columns))
-stereoisomers_df = pl.concat(
-    [stereoisomers_canonical_df, stereoisomers_isomeric_df],
-    rechunk=True,
-).unique()
 
 stereoisomers_df = pl.concat(
     [stereoisomers_canonical_df, stereoisomers_isomeric_df],
@@ -67,8 +72,9 @@ chemicals_df = pl.concat(
     rechunk=True,
 ).unique()
 
-# Remove InChI stereo layers
+# Strip stereo layers from InChIs and normalize entity IDs
 stereoisomers_df = stereoisomers_df.with_columns(
+    pl.col("structure").str.strip_prefix(WIKIDATA_PREFIX),
     pl
     .col("inchi")
     .map_elements(
@@ -76,37 +82,63 @@ stereoisomers_df = stereoisomers_df.with_columns(
         return_dtype=pl.String,
     )
     .alias("inchi_no_stereo"),
-).drop("inchi")
-chemicals_df = chemicals_df.with_columns(
     pl
-    .col("inchi")
-    .map_elements(
-        lambda x: remove_layers_from_inchi(x, layers=LAYERS),
-        return_dtype=pl.String,
-    )
-    .alias("inchi_no_stereo"),
+    .col("smiles")
+    .map_elements(convert_smiles_to_canonical_smiles, return_dtype=pl.String)
+    .alias("canonical_smiles"),
 ).drop("inchi")
 
-# Merge stereoisomers_df with chemicals_df based on the "inchi_no_stereo" column
+chemicals_df = chemicals_df.with_columns(
+    pl.col("structure").str.strip_prefix(WIKIDATA_PREFIX),
+    pl
+    .col("inchi")
+    .map_elements(
+        lambda x: remove_layers_from_inchi(x, layers=LAYERS),
+        return_dtype=pl.String,
+    )
+    .alias("inchi_no_stereo"),
+    pl
+    .col("smiles")
+    .map_elements(convert_smiles_to_canonical_smiles, return_dtype=pl.String)
+    .alias("canonical_smiles"),
+).drop("inchi")
+
+# Match chemical entities against stereoisomer groups sharing the flat skeleton
 merged_df = chemicals_df.join(
     stereoisomers_df,
-    left_on="inchi_no_stereo",
-    right_on="inchi_no_stereo",
+    on="inchi_no_stereo",
     how="inner",
 ).drop("inchi_no_stereo")
-print(merged_df)
 
-# Merge merged_df with tautomers_df to avoid tautomers
+# Exclude known tautomer pairs in either direction
+tautomer_pairs = pl.concat([
+    tautomers_df.select(
+        pl.col("structure_1").str.strip_prefix(WIKIDATA_PREFIX).alias("structure"),
+        pl
+        .col("structure_2")
+        .str.strip_prefix(WIKIDATA_PREFIX)
+        .alias("structure_right"),
+    ),
+    tautomers_df.select(
+        pl.col("structure_2").str.strip_prefix(WIKIDATA_PREFIX).alias("structure"),
+        pl
+        .col("structure_1")
+        .str.strip_prefix(WIKIDATA_PREFIX)
+        .alias("structure_right"),
+    ),
+]).unique()
+
 merged_df = merged_df.join(
-    tautomers_df,
-    left_on="structure",
-    right_on="structure_1",
+    tautomer_pairs,
+    on=["structure", "structure_right"],
     how="anti",
 )
-print(merged_df)
 
+# Require distinct structures and chiral substructure match (preventing reciprocal cycles)
 merged_df = (
     merged_df
+    .filter(pl.col("structure") != pl.col("structure_right"))
+    .filter(pl.col("canonical_smiles") != pl.col("canonical_smiles_right"))
     .with_columns(
         pl
         .struct(["smiles", "smiles_right"])
@@ -116,80 +148,60 @@ merged_df = (
         )
         .alias("match"),
     )
-    .filter(pl.col("smiles") != pl.col("smiles_right"))
-    .drop("smiles", "smiles_right")
     .filter(pl.col("match"))
-    .drop("match")
+    .drop(
+        "match",
+        "smiles",
+        "smiles_right",
+        "canonical_smiles",
+        "canonical_smiles_right",
+    )
 )
-print(merged_df)
 
-# TODO check if this part could be improved
-
-# Merge with classes_df based on the "structure" columns
+# Join with class annotations
 final_merged_df = merged_df.join(
     classes_df,
-    left_on="structure",
-    right_on="structure",
+    on="structure",
+    how="inner",
 ).join(
     classes_df,
     left_on="structure_right",
     right_on="structure",
     how="inner",
 )
-print(final_merged_df)
 
-# Filter rows where classes match
-matched_classes_df = final_merged_df.filter(
-    pl.col("class_right") == pl.col("class"),
-).filter(
-    pl.col("structure") != pl.col("structure_right"),
-)
-matched_classes_df_2 = final_merged_df.filter(pl.col("class") == "Q11173").filter(
-    pl.col("structure") != pl.col("structure_right"),
-)
-
-# Renaming
-matched_classes_df = matched_classes_df.select([
-    pl.col("structure").alias("qid"),
-    pl.col("structure_right").alias("P279"),
-    pl.lit("Q113907573").alias("S887"),
-    pl.col("class").alias("-P279"),
-]).unique()
-matched_classes_df_2 = matched_classes_df_2.select([
-    pl.col("structure").alias("qid"),
-    pl.col("structure_right").alias("P279"),
-    pl.lit("Q113907573").alias("S887"),
-    pl.col("class").alias("-P279"),
-]).unique()
-
-# Removing wikidata url
-matched_classes_df = matched_classes_df.with_columns(
-    qid=pl.col("qid").str.replace("http://www.wikidata.org/entity/(.)", "${1}"),
-    P279=pl.col("P279").str.replace("http://www.wikidata.org/entity/(.)", "${1}"),
-    P268=pl.col("-P279").str.replace("http://www.wikidata.org/entity/(.)", "${1}"),
-)
-matched_classes_df_2 = matched_classes_df_2.with_columns(
-    qid=pl.col("qid").str.replace("http://www.wikidata.org/entity/(.)", "${1}"),
-    P279=pl.col("P279").str.replace("http://www.wikidata.org/entity/(.)", "${1}"),
-    P268=pl.col("-P279").str.replace("http://www.wikidata.org/entity/(.)", "${1}"),
+matched_classes_df = (
+    final_merged_df
+    .filter(
+        (pl.col("class_right") == pl.col("class"))
+        & (pl.col("class") != "Q11173")
+        & (pl.col("structure") != pl.col("structure_right")),
+    )
+    .select([
+        pl.col("structure").alias("qid"),
+        pl.col("structure_right").alias("P279"),
+        pl.lit("Q113907573").alias("S887"),
+        pl.col("class").alias("-P279"),
+    ])
+    .unique()
 )
 
-# Renaming (again)
-matched_classes_df = matched_classes_df.select([
-    pl.col("qid"),
-    pl.col("P279"),
-    pl.col("S887"),
-    pl.col("P268").alias("-P279"),
-]).unique()
-matched_classes_df_2 = matched_classes_df_2.select([
-    pl.col("qid"),
-    pl.col("P279"),
-    pl.col("S887"),
-    pl.col("P268").alias("-P279"),
-]).unique()
+matched_classes_df_2 = (
+    final_merged_df
+    .filter(
+        (pl.col("class") == "Q11173")
+        & (pl.col("structure") != pl.col("structure_right")),
+    )
+    .select([
+        pl.col("structure").alias("qid"),
+        pl.col("structure_right").alias("P279"),
+        pl.lit("Q113907573").alias("S887"),
+        pl.col("class").alias("-P279"),
+    ])
+    .unique()
+)
 
-# Export
-print(matched_classes_df)
-print(matched_classes_df_2)
+logger.info("matched_classes_df: %s rows", len(matched_classes_df))
+logger.info("matched_classes_df_2: %s rows", len(matched_classes_df_2))
 matched_classes_df.write_csv("scratch/maintenance_improve_subclasses.csv")
 matched_classes_df_2.write_csv("scratch/maintenance_improve_subclasses_2.csv")

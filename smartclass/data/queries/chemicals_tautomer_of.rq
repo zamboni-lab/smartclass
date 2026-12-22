@@ -1,6 +1,6 @@
 #+ summary: Which pairs of tautomers are present on Wikidata?
 #+ description: Which pairs of tautomers are present on Wikidata?
-#+ endpoint: https://query.wikidata.org/bigdata/namespace/wdq/sparql
+#+ endpoint: https://query.wikidata.org/sparql
 #+ pagination: 100
 #+ method: GET
 #+ tags:

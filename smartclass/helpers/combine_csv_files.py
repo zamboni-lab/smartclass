@@ -1,6 +1,8 @@
-"""Combine multiple CSV files into a single CSV file."""
+"""Combine multiple CSV or TSV files into a single file."""
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import polars
 
@@ -13,12 +15,19 @@ __all__ = [
 logger = get_logger(__name__)
 
 
+def _infer_separator(path: Path) -> str:
+    """Infer delimiter from file extension, defaulting to tab."""
+    if path.suffix.lower() == ".csv":
+        return ","
+    return "\t"
+
+
 def combine_csv_files(
     input_files: list[str] | str,
     output_file: str,
-    separator: str = "\t",
+    separator: str | None = None,
 ) -> None:
-    """Combine multiple CSV files into a single CSV file.
+    """Combine multiple CSV/TSV files into a single file.
 
     Parameters
     ----------
@@ -26,32 +35,40 @@ def combine_csv_files(
         One or more paths to delimited files to combine.
     output_file : str
         Path where the combined data will be saved.
-    separator : str
-        Field separator used for both reading and writing (default is a tab).
+    separator : str | None
+        Field separator used for reading and writing. When ``None``, inferred
+        from the extension of the first input file (``.csv`` -> ``,``,
+        otherwise ``\\t``).
     """
     if isinstance(input_files, str):
-        input_files = [input_files]  # Ensure input_files is a list
+        input_files = [input_files]
 
     if not input_files:
         raise ValueError("input_files must contain at least one file path")
 
-    # Create an empty list to store DataFrames
-    dfs = []
+    read_sep = (
+        separator if separator is not None else _infer_separator(Path(input_files[0]))
+    )
+    out_path = Path(output_file)
+    write_sep = separator if separator is not None else _infer_separator(out_path)
+    out_path.parent.mkdir(parents=True, exist_ok=True)
 
-    # Read each CSV file and store it in the list
-    for file_path in input_files:
-        df = polars.read_csv(file_path, separator=separator)
-        dfs.append(df)
-
-    # Create a merged DataFrame
-    concatenated_df = dfs[0]
-
-    # Iterate over the remaining DataFrames and concatenate them row-wise
-    for df in dfs[1:]:
-        concatenated_df = concatenated_df.vstack(df)
-
-    # Export the merged DataFrame as a CSV file
-    concatenated_df.write_csv(output_file, separator=separator)
+    dfs = [
+        polars.read_csv(
+            file_path,
+            separator=(
+                separator
+                if separator is not None
+                else _infer_separator(Path(file_path))
+            ),
+        )
+        for file_path in input_files
+    ]
+    concatenated_df = polars.concat(dfs, how="diagonal_relaxed")
+    concatenated_df.write_csv(out_path, separator=write_sep)
+    logger.debug(
+        f"Combined {len(dfs)} files (sep={read_sep!r} -> {write_sep!r}) into {out_path}",
+    )
 
 
 if __name__ == "__main__":

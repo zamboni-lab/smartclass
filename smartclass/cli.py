@@ -50,6 +50,28 @@ DEFAULT_CLASS_QUERY_BATCH: tuple[tuple[str, Path], ...] = (
     ),
     ("classes_taxonomy.rq", Path("scratch/wikidata_classes_taxonomy.tsv")),
 )
+DEFAULT_FUNCTIONAL_GROUP_QUERY_BATCH: tuple[tuple[str, Path], ...] = (
+    (
+        "functional_groups_cxsmiles.rq",
+        Path("scratch/wikidata_functional_groups_cxsmiles.tsv"),
+    ),
+    (
+        "functional_groups_smarts.rq",
+        Path("scratch/wikidata_functional_groups_smarts.tsv"),
+    ),
+    (
+        "functional_groups_smiles_canonical.rq",
+        Path("scratch/wikidata_functional_groups_smiles_canonical.tsv"),
+    ),
+    (
+        "functional_groups_smiles_isomeric.rq",
+        Path("scratch/wikidata_functional_groups_smiles_isomeric.tsv"),
+    ),
+    (
+        "functional_groups_taxonomy.rq",
+        Path("scratch/wikidata_functional_groups_taxonomy.tsv"),
+    ),
+)
 
 
 @click.group()
@@ -248,12 +270,22 @@ def loadpkgdata() -> None:
     show_default=DEFAULT_WIKIDATA_ENDPOINT,
     help="SPARQL endpoint URL.",
 )
+@click.option(
+    "--include-functional-groups",
+    is_flag=True,
+    default=False,
+    help=(
+        "Also execute functional/chemical group queries when running the "
+        "default batch mode."
+    ),
+)
 def querywikidata(
     query: Path | None,
     output: Path | None,
     remove_prefix: bool,
     transform: str | None,
     url: str | None,
+    include_functional_groups: bool,
 ) -> None:
     """Query Wikidata using SPARQL and export results.
 
@@ -277,7 +309,10 @@ def querywikidata(
                 "--transform cannot be used with the default batch query; "
                 "specify both --query and --output.",
             )
-        for query_filename, default_output in DEFAULT_CLASS_QUERY_BATCH:
+        batch = DEFAULT_CLASS_QUERY_BATCH + (
+            DEFAULT_FUNCTIONAL_GROUP_QUERY_BATCH if include_functional_groups else ()
+        )
+        for query_filename, default_output in batch:
             ref = (
                 importlib.resources.files("smartclass.data")
                 / "queries"
@@ -294,6 +329,12 @@ def querywikidata(
                 )
             click.echo(f"Results saved to: {default_output}")
         return
+
+    if include_functional_groups:
+        raise click.UsageError(
+            "--include-functional-groups can only be used with the default batch "
+            "query (omit both --query and --output).",
+        )
 
     if query is None or output is None:
         raise click.UsageError(
@@ -372,6 +413,12 @@ def querywikidata(
     help="Directory for output TSV files.",
 )
 @click.option(
+    "--output-suffix",
+    type=str,
+    default="",
+    help="Optional suffix appended to exported classification TSV filenames.",
+)
+@click.option(
     "--export/--no-export",
     default=True,
     show_default=True,
@@ -386,6 +433,7 @@ def searchclasses(
     input_smiles: Path | None,
     smiles: tuple[str, ...],
     output_dir: Path | None,
+    output_suffix: str,
     export: bool,
 ) -> None:
     """Classify chemical structures against SMARTS-based classes.
@@ -418,6 +466,7 @@ def searchclasses(
         smiles=list(smiles) if smiles else None,
         export=export,
         output_dir=output_dir,
+        output_suffix=output_suffix,
     )
 
     click.echo(f"Classification complete. Found {len(results)} matches.")
@@ -477,6 +526,12 @@ def searchclasses(
     default=None,
     help="Directory for combined output files.",
 )
+@click.option(
+    "--output-suffix",
+    type=str,
+    default="",
+    help="Optional suffix appended to exported classification TSV filenames.",
+)
 def searchclasses_all_sources(
     classes_smarts_file: Path,
     classes_smiles_file: Path,
@@ -486,6 +541,7 @@ def searchclasses_all_sources(
     input_smiles: Path | None,
     smiles: tuple[str, ...],
     output_dir: Path | None,
+    output_suffix: str,
 ) -> None:
     """Classify structures against SMARTS, SMILES, and CXSMILES class sources.
 
@@ -531,12 +587,108 @@ def searchclasses_all_sources(
         results=combined_results,
         output_dir=output_dir,
         prefix="results_all_sources",
+        suffix=output_suffix,
     )
 
     click.echo(
         "Classification complete. "
         f"Found {len(combined_results)} combined matches across all class sources.",
     )
+
+
+@main.command()
+@click.option(
+    "-c",
+    "--classes-file",
+    type=click.Path(exists=True, path_type=Path),
+    default=None,
+    help="TSV/CSV file with chemical class definitions.",
+)
+@click.option(
+    "-d",
+    "--classes-name-id",
+    type=str,
+    default=DEFAULT_ID_COLUMN,
+    show_default=True,
+    help="Column name for class identifiers.",
+)
+@click.option(
+    "-e",
+    "--classes-name-smarts",
+    type=str,
+    default=DEFAULT_SMARTS_COLUMN,
+    show_default=True,
+    help="Column name for SMARTS/SMILES/CXSMILES patterns.",
+)
+@click.option(
+    "-t",
+    "--taxonomy-file",
+    type=click.Path(exists=True, path_type=Path),
+    default=None,
+    help="Optional TSV/CSV taxonomy file with 'class' and 'parent' columns.",
+)
+@click.option(
+    "-z",
+    "--closest-only/--all-matches",
+    default=True,
+    help="Keep only the closest matching superclass(es) per subclass.",
+)
+@click.option(
+    "--exclude-reciprocal/--allow-reciprocal",
+    default=True,
+    help="Exclude mutual matches where superclass also matches subclass.",
+)
+@click.option(
+    "--skip-existing/--include-existing",
+    default=True,
+    help="Skip links already present in --taxonomy-file.",
+)
+@click.option(
+    "--output-dir",
+    type=click.Path(path_type=Path),
+    default=None,
+    help="Directory for exported hierarchy matches and QuickStatements CSV.",
+)
+@click.option(
+    "--output-suffix",
+    type=str,
+    default="",
+    help="Optional suffix appended to exported hierarchy filenames.",
+)
+@click.option(
+    "--export/--no-export",
+    default=True,
+    show_default=True,
+    help="Export match table TSV and QuickStatements CSV files.",
+)
+def improveclasshierarchy(
+    classes_file: Path | None,
+    classes_name_id: str,
+    classes_name_smarts: str,
+    taxonomy_file: Path | None,
+    closest_only: bool,
+    exclude_reciprocal: bool,
+    skip_existing: bool,
+    output_dir: Path | None,
+    output_suffix: str,
+    export: bool,
+) -> None:
+    """Infer and refine P279 subclass-of links between chemical classes."""
+    from smartclass.chem.classification import improve_class_hierarchy
+
+    matches = improve_class_hierarchy(
+        classes_file=str(classes_file) if classes_file else None,
+        classes_name_id=classes_name_id,
+        classes_name_smarts=classes_name_smarts,
+        taxonomy_file=str(taxonomy_file) if taxonomy_file else None,
+        closest_only=closest_only,
+        exclude_reciprocal=exclude_reciprocal,
+        skip_existing=skip_existing,
+        export=export,
+        output_dir=output_dir,
+        output_suffix=output_suffix,
+    )
+    click.echo(f"Class hierarchy inference complete. Found {len(matches)} links.")
 
 
 if __name__ == "__main__":

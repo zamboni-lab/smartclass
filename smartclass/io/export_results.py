@@ -27,7 +27,8 @@ def export_results(output: str | Path, results: list[dict]) -> None:
     output : str | Path
         Path to the output file.
     results : list[dict]
-        List of dictionaries to export as rows. Heterogenous keys are merged
+        List of dictionaries to export as rows. When empty, a file left at
+        ``output`` by an earlier export is removed. Heterogenous keys are merged
         in first-seen order.
 
     Raises
@@ -35,11 +36,12 @@ def export_results(output: str | Path, results: list[dict]) -> None:
     DataExportError
         If the export fails.
     """
+    output_path = Path(output)
     if not results:
         logger.debug("No data to export.")
+        output_path.unlink(missing_ok=True)
         return
 
-    output_path = Path(output)
     output_path.parent.mkdir(parents=True, exist_ok=True)
     delimiter = "\t" if output_path.suffix.lower() == ".tsv" else ","
     fieldnames = list(dict.fromkeys(key for row in results for key in row))

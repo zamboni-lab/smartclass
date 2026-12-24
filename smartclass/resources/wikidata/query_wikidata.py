@@ -65,7 +65,7 @@ def query_wikidata(
     remove_prefix: bool = True,
     transform: str | None = None,
     url: str | None = None,
-) -> None:
+) -> int:
     """Execute a SPARQL query on Wikidata and export the results.
 
     Parameters
@@ -80,6 +80,11 @@ def query_wikidata(
         Optional transform function name to apply to each row. Default is None.
     url : str | None
         SPARQL endpoint URL. Defaults to ``get_config().wikidata_endpoint``.
+
+    Returns
+    -------
+    int
+        Number of exported rows.
     """
     query_str = read_query(query)
     resolved_url = url or get_config().wikidata_endpoint
@@ -109,6 +114,7 @@ def query_wikidata(
         results = transformed_results
 
     export_results(output=output, results=results)
+    return len(results)
 
 
 if __name__ == "__main__":

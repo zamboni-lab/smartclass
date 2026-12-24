@@ -193,11 +193,9 @@ def export_classification_results(
     normalized_suffix = _normalize_output_suffix(suffix)
     if not results:
         logger.warning("No results to export.")
-        return
 
     config = get_config()
     output_path = Path(output_dir) if output_dir is not None else config.output_dir
-    output_path.mkdir(parents=True, exist_ok=True)
 
     results_by_match = sorted(results, key=lambda x: x["matched_ab"], reverse=True)
     export_results(
@@ -337,6 +335,8 @@ def search_classes(
     if not structures:
         if smiles is not None or input_smiles is not None:
             logger.warning("No valid structures parsed from supplied input.")
+            if export:
+                export_classification_results([], output_dir, suffix=output_suffix)
             return []
         logger.info("No structures provided, loading ChEMBL library as fallback.")
         structures = load_latest_chembl()
@@ -360,7 +360,7 @@ def search_classes(
         class_hierarchy=class_hierarchy,
     )
 
-    if export and results:
+    if export:
         output_path = Path(output_dir) if output_dir else None
         export_classification_results(results, output_path, suffix=normalized_suffix)
 

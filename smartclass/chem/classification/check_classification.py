@@ -98,7 +98,8 @@ def check_classification(
     Returns
     -------
     list[dict]
-        MCS results for each class.
+        MCS results for each class. ``timed_out`` marks searches stopped by the
+        timeout, whose substructure may be smaller than the actual MCS.
 
     Raises
     ------
@@ -132,6 +133,7 @@ def check_classification(
                 "structure_ab": 0,
                 "threshold": threshold,
                 "n": 0,
+                "timed_out": False,
             })
             continue
 
@@ -150,6 +152,7 @@ def check_classification(
                 "structure_ab": 0,
                 "threshold": threshold,
                 "n": len(valid_mols),
+                "timed_out": False,
             })
             continue
 
@@ -160,6 +163,7 @@ def check_classification(
             "structure_ab": mcs.numAtoms + mcs.numBonds,
             "threshold": threshold,
             "n": n_mols,
+            "timed_out": mcs.canceled,
         })
     return results
 

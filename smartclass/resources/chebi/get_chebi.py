@@ -24,7 +24,7 @@ def get_chebi_1(
 
 
 def get_chebi_2(
-    url: str = "https://ftp.ebi.ac.uk/pub/databases/chebi/SDF/ChEBI_lite_3star.sdf.gz",
+    url: str = "https://ftp.ebi.ac.uk/pub/databases/chebi/SDF/chebi_lite_3_stars.sdf.gz",
     output: str = "scratch/ChEBI_lite_3star.sdf.gz",
 ):
     """Get CHEBI 2.
@@ -32,7 +32,7 @@ def get_chebi_2(
     Parameters
     ----------
     url : str
-        Default is 'https://ftp.ebi.ac.uk/pub/databases/chebi/SDF/ChEBI_lite_3star.sdf.gz'.
+        Default is 'https://ftp.ebi.ac.uk/pub/databases/chebi/SDF/chebi_lite_3_stars.sdf.gz'.
     output : str
         Default is 'scratch/ChEBI_lite_3star.sdf.gz'.
     """

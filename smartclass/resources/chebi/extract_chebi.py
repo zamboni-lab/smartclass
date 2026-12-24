@@ -10,7 +10,7 @@ __all__ = ["extract_chebi"]
 
 _ID_PATTERN = re.compile(r"^id:\s+(.+)")
 _INCHIKEY_PATTERN = re.compile(
-    r'^property_value:\s+.+?/chebi/inchikey\s+"(.+)"\s+xsd:string',
+    r'^property_value:\s+(?:.+?/chebi/inchikey|chemrof:inchi_key_string)\s+"(.+)"\s+xsd:string',
 )
 _IS_A_PATTERN = re.compile(r"^is_a:\s+(.+)")
 

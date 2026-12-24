@@ -12,6 +12,7 @@ from unittest.mock import patch
 import polars
 from click.testing import CliRunner
 
+from smartclass.chem.classification import search_classes
 from smartclass.cli import DEFAULT_CLASS_QUERY_BATCH
 from smartclass.cli import main as cli_main
 from smartclass.config import reset_config
@@ -283,6 +284,38 @@ class TestCli(unittest.TestCase):
                 set(df["class_source"].to_list()),
                 {"smarts", "smiles", "cxsmiles"},
             )
+
+    def test_searchclasses_all_sources_uses_isomeric_classes_and_clears_stale_files(
+        self,
+    ) -> None:
+        """Isomeric SMILES classes are searched; a run without hits leaves no old file."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            args = ["searchclasses-all-sources", "--no-hierarchy"]
+            for source, pattern in (
+                ("smarts", "[Pt]"),
+                ("smiles", "[Pt]"),
+                ("cxsmiles", "[Pt]"),
+                ("smiles-isomeric", "C[C@H](N)C(=O)O"),
+            ):
+                path = tmp / f"{source}.tsv"
+                path.write_text(f"class\tstructure\n{source}\t{pattern}\n")
+                args += [f"--classes-{source}-file", str(path)]
+            args += ["--output-dir", str(tmp)]
+            out = tmp / "results_all_sources_by_class.tsv"
+            res = CliRunner().invoke(cli_main, [*args, "-s", "C[C@H](N)C(=O)O"])
+            self.assertEqual(res.exit_code, 0, res.output)
+            df = polars.read_csv(out, separator="\t")
+            self.assertEqual(df["class_source"].to_list(), ["smiles_isomeric"])
+
+            res = CliRunner().invoke(cli_main, [*args, "-s", "C[C@@H](N)C(=O)O"])
+            self.assertEqual(res.exit_code, 0, res.output)
+            self.assertFalse(out.exists())
+
+            stale = tmp / "results_by_class.tsv"
+            stale.write_text("class_id\nold\n")
+            search_classes(smiles="not_a_smiles", output_dir=tmp)
+            self.assertFalse(stale.exists())
 
     def test_querywikidata_without_results_is_not_reported_as_saved(self) -> None:
         """An empty query removes the outdated output and says so."""

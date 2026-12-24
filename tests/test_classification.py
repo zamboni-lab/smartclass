@@ -826,3 +826,20 @@ class TestMatchSemantics(unittest.TestCase):
         with self.assertLogs("smartclass", level="WARNING") as logs:
             _parse_smiles_to_mols(["CCO", "not_a_smiles", "C1CC"])
         self.assertIn("2 of 3", logs.output[0])
+
+    def test_check_classification_flags_incomplete_mcs(self) -> None:
+        """An MCS search stopped by the timeout is marked as such."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tsv = Path(tmpdir) / "mols.tsv"
+            tsv.write_text("ParentName\tsmiles\nA\tCCO\nA\tCCCO\n", encoding="utf-8")
+            with patch(
+                "smartclass.chem.classification.check_classification.calculate_mcs",
+                return_value=SimpleNamespace(
+                    smartsString="[#6]",
+                    numAtoms=1,
+                    numBonds=0,
+                    canceled=True,
+                ),
+            ):
+                results = check_classification(classes=("A",), classified_mols=tsv)
+        self.assertIs(results[0]["timed_out"], True)

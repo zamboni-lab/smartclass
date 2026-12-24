@@ -126,10 +126,10 @@ class TestMolecularMassConversion(unittest.TestCase):
         self.assertIsNone(convert_inchi_to_mass(""))
         self.assertIsNone(convert_inchi_to_mass("InChI=invalid"))
 
-        # Dummy atom '*' has mass 0 in RDKit
+        # Dummy atom '*' has no defined mass
         dummy_mol = convert_smiles_to_mol("*")
         assert dummy_mol is not None
-        self.assertEqual(convert_mol_to_mass(dummy_mol), 0.0)
+        self.assertIsNone(convert_mol_to_mass(dummy_mol))
         self.assertIsNone(
             transform_smiles_to_mass(
                 {"structure": "http://www.wikidata.org/entity/Q1", "smiles": "*"},
@@ -137,7 +137,7 @@ class TestMolecularMassConversion(unittest.TestCase):
         )
 
         with self.assertRaises(ValueError):
-            convert_mol_to_mass(dummy_mol, decimals=-2)
+            convert_smiles_to_mass("CCO", decimals=-2)
 
 
 class TestWikidataMassTransforms(unittest.TestCase):
@@ -1138,6 +1138,22 @@ class TestMassAndTransformsMutationHardening(unittest.TestCase):
             self.assertIsNone(
                 transform_smiles_to_inchi({"structure": "Q999", "smiles": "CCO"}),
             )
+
+    def test_no_mass_for_structures_with_undefined_atoms(self) -> None:
+        """Generic structures have no molecular mass."""
+        for exact in (True, False):
+            self.assertIsNone(convert_smiles_to_mass("*CC(=O)O", exact=exact))
+
+    def test_average_mass_qualified_as_monoisotopic_is_replaced(self) -> None:
+        """The average mass is only a valid value without the monoisotopic qualifier."""
+        result = {"structure": "Q153", "smiles_isomeric": "CCO", "mass": "46.069"}
+        self.assertIsNone(transform_smiles_mass_to_smiles_mass(result))
+        fixed = transform_smiles_mass_to_smiles_mass({
+            **result,
+            "criterion": "Q3297559",
+        })
+        assert fixed is not None
+        self.assertEqual(fixed["P2067"], "+46.041865U483261")
 
 
 if __name__ == "__main__":

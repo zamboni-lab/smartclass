@@ -74,14 +74,15 @@ def convert_mol_to_mass(
     Returns
     -------
     float | None
-        Rounded mass in daltons, or ``None`` if ``mol`` is ``None``.
+        Rounded mass in daltons, or ``None`` if ``mol`` is ``None`` or contains
+        undefined (``*``) atoms.
 
     Raises
     ------
     ValueError
         If ``decimals`` is negative.
     """
-    if mol is None:
+    if mol is None or any(atom.GetAtomicNum() == 0 for atom in mol.GetAtoms()):
         return None
     resolved_decimals = (
         decimals

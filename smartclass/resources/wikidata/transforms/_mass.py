@@ -224,6 +224,7 @@ def build_replace_mass_record(
     if (
         exact
         and protect_average_mass
+        and not criterion
         and avg_mass is not None
         and exact_mass is not None
         and abs(exact_mass - mass_wd) > tol

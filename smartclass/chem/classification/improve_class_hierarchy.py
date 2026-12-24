@@ -179,7 +179,10 @@ def classify_classes(
             forward = _best_pair(sub_patterns, sup_patterns)
             if forward is None:
                 continue
-            if exclude_reciprocal and _best_pair(sup_patterns, sub_patterns) is not None:
+            if (
+                exclude_reciprocal
+                and _best_pair(sup_patterns, sub_patterns) is not None
+            ):
                 continue
             matched_ab, subclass_ab, sub_pat, sup_pat = forward
             matches.append({
@@ -270,9 +273,7 @@ def build_subclass_quickstatements(
                 "P279": sup_id,
                 **ref,
             })
-            records.extend(
-                {"qid": sub_id, "-P279": old_parent} for old_parent in rest
-            )
+            records.extend({"qid": sub_id, "-P279": old_parent} for old_parent in rest)
         else:
             records.append({
                 "qid": sub_id,

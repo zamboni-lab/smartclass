@@ -80,7 +80,7 @@ Classify compounds
     uv run smartclass searchclasses -i smartclass/data/bitter_smiles.tsv -c scratch/wikidata_classes_smarts.tsv --output-suffix bitter
     # uv run smartclass searchclasses -i scratch/wikidata_chemicals_smiles.tsv -c scratch/wikidata_classes_smarts.tsv --all-matches
 
-    # Classify against SMARTS + SMILES + CXSMILES in one run (all matches)
+    # Classify against SMARTS + SMILES (canonical and isomeric) + CXSMILES in one run (all matches)
     uv run smartclass searchclasses-all-sources -i scratch/wikidata_chemicals_smiles.tsv --all-matches --include-hierarchy --output-dir scratch/all_sources
 
 The ``searchclasses-all-sources`` command writes (with optional ``--output-suffix``

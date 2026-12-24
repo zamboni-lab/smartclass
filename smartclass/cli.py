@@ -515,6 +515,13 @@ def searchclasses(
     help="TSV file with CXSMILES-based class definitions.",
 )
 @click.option(
+    "--classes-smiles-isomeric-file",
+    type=click.Path(exists=True, path_type=Path),
+    default=None,
+    show_default=f"{DEFAULT_CLASS_FILE_SMILES_ISOMERIC} if present",
+    help="TSV file with isomeric SMILES-based class definitions.",
+)
+@click.option(
     "-f",
     "--include-hierarchy/--no-hierarchy",
     default=True,
@@ -555,6 +562,7 @@ def searchclasses_all_sources(
     classes_smarts_file: Path,
     classes_smiles_file: Path,
     classes_cxsmiles_file: Path,
+    classes_smiles_isomeric_file: Path | None,
     closest_only: bool,
     include_hierarchy: bool,
     input_smiles: Path | None,
@@ -564,8 +572,9 @@ def searchclasses_all_sources(
 ) -> None:
     """Classify structures against SMARTS, SMILES, and CXSMILES class sources.
 
-    Runs three classification passes and combines the results,
-    adding a ``class_source`` field (``smarts``, ``smiles``, ``cxsmiles``).
+    Runs one classification pass per source and combines the results,
+    adding a ``class_source`` field (``smarts``, ``smiles``, ``cxsmiles``,
+    ``smiles_isomeric``).
     """
     from smartclass.chem.classification.search_classes import (
         _filter_closest_matches,
@@ -581,6 +590,11 @@ def searchclasses_all_sources(
         ("smiles", classes_smiles_file, "class", "structure"),
         ("cxsmiles", classes_cxsmiles_file, "class", "structure"),
     ]
+    isomeric_file = classes_smiles_isomeric_file or DEFAULT_CLASS_FILE_SMILES_ISOMERIC
+    if isomeric_file.exists():
+        class_sources.append(("smiles_isomeric", isomeric_file, "class", "structure"))
+    else:
+        click.echo(f"Isomeric SMILES classes not searched: {isomeric_file} not found")
 
     combined_results: list[dict] = []
     for source_name, class_file, id_col, structure_col in class_sources:
@@ -640,6 +654,13 @@ def searchclasses_all_sources(
     help="Column name for SMARTS/SMILES/CXSMILES patterns.",
 )
 @click.option(
+    "--pattern-source",
+    type=click.Choice(list(PATTERN_SOURCE_HEURISTICS)),
+    default="smarts",
+    show_default=True,
+    help="Notation of the class patterns, cited as reference in QuickStatements.",
+)
+@click.option(
     "-t",
     "--taxonomy-file",
     type=click.Path(exists=True, path_type=Path),
@@ -651,13 +672,6 @@ def searchclasses_all_sources(
     "--closest-only/--all-matches",
     default=True,
     help="Keep only the closest matching superclass(es) per subclass.",
-)
-@click.option(
-    "--pattern-source",
-    type=click.Choice(list(PATTERN_SOURCE_HEURISTICS)),
-    default="smarts",
-    show_default=True,
-    help="Notation of the class patterns, cited as reference in QuickStatements.",
 )
 @click.option(
     "--exclude-reciprocal/--allow-reciprocal",

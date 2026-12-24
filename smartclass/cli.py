@@ -23,6 +23,11 @@ import click
 from smartclass.config import get_config
 from smartclass.logging import configure_logging, get_logger
 from smartclass.resources.wikidata.query_wikidata import TRANSFORM_FUNCTIONS
+from smartclass.resources.wikidata.transforms._mass import (
+    HEURISTIC_ISOMERIC_SMILES_QID,
+    HEURISTIC_SMARTS_QID,
+    HEURISTIC_SMILES_QID,
+)
 
 __all__ = [
     "main",
@@ -37,6 +42,15 @@ DEFAULT_WIKIDATA_ENDPOINT = "https://query.wikidata.org/sparql"
 DEFAULT_CLASS_FILE_SMARTS = Path("scratch/wikidata_classes_smarts.tsv")
 DEFAULT_CLASS_FILE_SMILES = Path("scratch/wikidata_classes_smiles_canonical.tsv")
 DEFAULT_CLASS_FILE_CXSMILES = Path("scratch/wikidata_classes_cxsmiles.tsv")
+DEFAULT_CLASS_FILE_SMILES_ISOMERIC = Path(
+    "scratch/wikidata_classes_smiles_isomeric.tsv",
+)
+PATTERN_SOURCE_HEURISTICS: dict[str, str | None] = {
+    "smarts": HEURISTIC_SMARTS_QID,
+    "smiles": HEURISTIC_SMILES_QID,
+    "smiles_isomeric": HEURISTIC_ISOMERIC_SMILES_QID,
+    "cxsmiles": None,
+}
 DEFAULT_CLASS_QUERY_BATCH: tuple[tuple[str, Path], ...] = (
     ("classes_cxsmiles.rq", Path("scratch/wikidata_classes_cxsmiles.tsv")),
     ("classes_smarts.rq", Path("scratch/wikidata_classes_smarts.tsv")),
@@ -639,6 +653,13 @@ def searchclasses_all_sources(
     help="Keep only the closest matching superclass(es) per subclass.",
 )
 @click.option(
+    "--pattern-source",
+    type=click.Choice(list(PATTERN_SOURCE_HEURISTICS)),
+    default="smarts",
+    show_default=True,
+    help="Notation of the class patterns, cited as reference in QuickStatements.",
+)
+@click.option(
     "--exclude-reciprocal/--allow-reciprocal",
     default=True,
     help="Exclude mutual matches where superclass also matches subclass.",
@@ -670,6 +691,7 @@ def improveclasshierarchy(
     classes_file: Path | None,
     classes_name_id: str,
     classes_name_smarts: str,
+    pattern_source: str,
     taxonomy_file: Path | None,
     closest_only: bool,
     exclude_reciprocal: bool,
@@ -689,6 +711,7 @@ def improveclasshierarchy(
         closest_only=closest_only,
         exclude_reciprocal=exclude_reciprocal,
         skip_existing=skip_existing,
+        heuristic_qid=PATTERN_SOURCE_HEURISTICS[pattern_source],
         export=export,
         output_dir=output_dir,
         output_suffix=output_suffix,

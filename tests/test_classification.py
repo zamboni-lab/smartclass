@@ -5,8 +5,20 @@ from __future__ import annotations
 import tempfile
 import unittest
 from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
 
-from smartclass.chem.classification.search_classes import search_classes
+from rdkit import Chem
+from rdkit.Chem import rdSubstructLibrary
+
+from smartclass.chem.classification.check_classification import check_classification
+from smartclass.chem.classification.search_class import search_class
+from smartclass.chem.classification.search_classes import (
+    _parse_smiles_to_mols,
+    classify_mols,
+    search_classes,
+)
+from smartclass.io import load_pkg_mia
 
 
 class TestSearchClasses(unittest.TestCase):
@@ -733,3 +745,26 @@ class TestClassificationMutationHardening(unittest.TestCase):
             )
             self.assertTrue((suff_dir / "custom_by_class-run2.tsv").is_file())
             self.assertTrue((suff_dir / "custom_by_structure-run2.tsv").is_file())
+
+
+class TestMatchSemantics(unittest.TestCase):
+    """Test that matches are chemically correct and attributed to the right molecule."""
+
+    @staticmethod
+    def _matches(pattern: str, *smiles: str) -> list[bool]:
+        """Return whether each SMILES belongs to the class defined by ``pattern``."""
+        return [
+            bool(classify_mols([Chem.MolFromSmiles(smi)], [{"class": [pattern]}]))
+            for smi in smiles
+        ]
+
+    def test_kekule_smiles_class_matches_aromatic_structures(self) -> None:
+        """Kekule and aromatic spellings of a class are equivalent, wildcards included."""
+        for pattern in ("*C1=CC=CC=C1", "*c1ccccc1"):
+            self.assertEqual(
+                self._matches(pattern, "Cc1ccccc1", "CC1CCCCC1"),
+                [True, False],
+            )
+        camptothecin = "CC[C@@]1(O)C(=O)OCC2=C1C=C1N(CC3=CC4=CC=CC=C4N=C13)C2=O"
+        pattern = dict(load_pkg_mia().iter_rows())["Camptothecin"]
+        self.assertEqual(self._matches(pattern, camptothecin), [True])

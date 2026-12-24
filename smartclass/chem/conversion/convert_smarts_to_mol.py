@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from rdkit import Chem
+from rdkit import Chem, rdBase
 from rdkit.Chem import Mol, MolFromSmarts, MolFromSmiles
 
 __all__ = [
@@ -10,13 +10,20 @@ __all__ = [
 ]
 
 
+def _count_aromatic(mol: Mol) -> int:
+    """Return the number of aromatic atoms."""
+    return sum(atom.GetIsAromatic() for atom in mol.GetAtoms())
+
+
 def convert_smarts_to_mol(smarts: str | None) -> Mol | None:
     """Convert a SMARTS pattern (or CXSMILES/SMILES fallback) to an RDKit Mol.
 
     SMARTS query molecules are intentionally *not* passed through full
     ``SanitizeMol`` because valid query patterns (such as partial aromatic
-    rings) fail standard sanitization. Generic query properties (e.g.
-    CXSMARTS ``|$CAL_p$|`` atom labels) are activated automatically.
+    rings) fail standard sanitization. Strings that only describe an aromatic
+    ring when read as SMILES (Kekule notation) are parsed as SMILES. Generic
+    query properties (e.g. CXSMARTS ``|$CAL_p$|`` atom labels) are activated
+    automatically.
 
     Parameters
     ----------
@@ -31,20 +38,28 @@ def convert_smarts_to_mol(smarts: str | None) -> Mol | None:
     if not smarts or not isinstance(smarts, str):
         return None
 
-    # Try SMARTS first; if that fails, fall back to SMILES/CXSMILES parsing.
     mol = MolFromSmarts(smarts)
-    if mol is not None:
+    with rdBase.BlockLogs():
+        smiles_mol = MolFromSmiles(smarts)
+    # A Kekule ring read as SMARTS cannot match the aromatic ring of a sanitized Mol.
+    if mol is not None and (
+        smiles_mol is None or _count_aromatic(smiles_mol) <= _count_aromatic(mol)
+    ):
         mol.UpdatePropertyCache(strict=False)
         Chem.GetSymmSSSR(mol)
         Chem.SetGenericQueriesFromProperties(mol)
         return mol
 
-    mol = MolFromSmiles(smarts)
-    if mol is None:
+    if smiles_mol is None:
         return None
-
-    Chem.SetGenericQueriesFromProperties(mol)
-    return mol
+    # Hydrogen-less atoms such as [#6] carry radicals in SMILES, but not in SMARTS.
+    for atom in smiles_mol.GetAtoms():
+        atom.SetNumRadicalElectrons(0)
+    query_parameters = Chem.AdjustQueryParameters.NoAdjustments()
+    query_parameters.makeDummiesQueries = True
+    query = Chem.AdjustQueryProperties(smiles_mol, query_parameters)
+    Chem.SetGenericQueriesFromProperties(query)
+    return query
 
 
 if __name__ == "__main__":

@@ -75,7 +75,7 @@ class TestChebiAndChemontResources(unittest.TestCase):
             calls = [c.kwargs for c in mock_dl.call_args_list]
             self.assertTrue(calls[0]["url"].endswith("chebi.obo"))
             self.assertEqual(calls[0]["output"], "scratch/chebi.obo")
-            self.assertTrue(calls[1]["url"].endswith("ChEBI_lite_3star.sdf.gz"))
+            self.assertTrue(calls[1]["url"].endswith("/chebi_lite_3_stars.sdf.gz"))
             self.assertEqual(
                 calls[1]["output"],
                 "scratch/ChEBI_lite_3star.sdf.gz",
@@ -421,6 +421,9 @@ class TestResourcesMutationHardening(unittest.TestCase):
             "is_a: CHEBI:1 ! p1 ! p2\n"
             "[Term]\n"
             "id: CHEBI:20\n"
+            "[Term]\n"
+            "id: CHEBI:30\n"
+            'property_value: chemrof:inchi_key_string "KEY-3" xsd:string\n'
         )
         with tempfile.TemporaryDirectory() as tmpdir:
             src = Path(tmpdir) / "multi.obo"
@@ -434,6 +437,7 @@ class TestResourcesMutationHardening(unittest.TestCase):
                 [
                     {"id": "10", "inchikey": "KEY-1", "parent": "1"},
                     {"id": "20", "inchikey": "", "parent": ""},
+                    {"id": "30", "inchikey": "KEY-3", "parent": ""},
                 ],
             )
 

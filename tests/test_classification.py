@@ -758,6 +758,27 @@ class TestMatchSemantics(unittest.TestCase):
             for smi in smiles
         ]
 
+    def test_substruct_library_hits_keep_their_own_identifiers(self) -> None:
+        """Library hits report the InChIKey of the molecule that matched."""
+        holder = rdSubstructLibrary.CachedTrustedSmilesMolHolder()
+        smiles = ["CCO", "CCCO", "CCN", "Oc1ccccc1", "CC(=O)O", "CCCCO"]
+        for smi in smiles:
+            holder.AddSmiles(smi)
+        results = classify_mols(
+            rdSubstructLibrary.SubstructLibrary(holder),
+            [{"hydroxyl": ["[OX2H]"], "any": ["*"]}],
+            closest_only=False,
+        )
+        keys = {smi: Chem.MolToInchiKey(Chem.MolFromSmiles(smi)) for smi in smiles}
+        self.assertEqual(
+            [r["structure_inchikey"] for r in results if r["class_id"] == "any"],
+            list(keys.values()),
+        )
+        self.assertEqual(
+            [r["structure_inchikey"] for r in results if r["class_id"] == "hydroxyl"],
+            [key for smi, key in keys.items() if smi != "CCN"],
+        )
+
     def test_kekule_smiles_class_matches_aromatic_structures(self) -> None:
         """Kekule and aromatic spellings of a class are equivalent, wildcards included."""
         for pattern in ("*C1=CC=CC=C1", "*c1ccccc1"):
@@ -768,3 +789,14 @@ class TestMatchSemantics(unittest.TestCase):
         camptothecin = "CC[C@@]1(O)C(=O)OCC2=C1C=C1N(CC3=CC4=CC=CC=C4N=C13)C2=O"
         pattern = dict(load_pkg_mia().iter_rows())["Camptothecin"]
         self.assertEqual(self._matches(pattern, camptothecin), [True])
+
+    def test_hydrogen_queries_match_implicit_hydrogens(self) -> None:
+        """Ajmalicine (free indole N-H) belongs to the bundled Ajmalicine class."""
+        ajmalicine = "C[C@@H]1OC=C([C@@H]2C[C@H]3c4[nH]c5ccccc5c4CCN3C[C@H]12)C(=O)OC"
+        pattern = dict(load_pkg_mia().iter_rows())["Ajmalicine"]
+        self.assertEqual(
+            self._matches(pattern, ajmalicine, "c1ccc2[nH]ccc2c1"),
+            [True, False],
+        )
+        mol = Chem.MolFromSmiles(ajmalicine)
+        self.assertEqual(len(search_class({"Ajmalicine": [pattern]}, [mol])), 1)

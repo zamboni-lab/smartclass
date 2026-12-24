@@ -284,6 +284,27 @@ class TestCli(unittest.TestCase):
                 {"smarts", "smiles", "cxsmiles"},
             )
 
+    def test_querywikidata_without_results_is_not_reported_as_saved(self) -> None:
+        """An empty query removes the outdated output and says so."""
+        with (
+            tempfile.TemporaryDirectory() as tmpdir,
+            patch(
+                "smartclass.resources.wikidata.query_wikidata.get_request",
+                return_value=[],
+            ),
+        ):
+            tmp = Path(tmpdir)
+            query, out = tmp / "q.rq", tmp / "out.tsv"
+            query.write_text("SELECT * WHERE {}")
+            out.write_text("structure\nQ1\n")
+            res = CliRunner().invoke(
+                cli_main,
+                ["querywikidata", "-q", str(query), "-o", str(out)],
+            )
+            self.assertEqual(res.exit_code, 0, res.output)
+            self.assertIn(f"No results for: {out}", res.output)
+            self.assertFalse(out.exists())
+
     def test_searchclasses_all_sources_closest_only_spans_sources(self) -> None:
         """--closest-only keeps the closest class across sources, not one per source."""
         with tempfile.TemporaryDirectory() as tmpdir:

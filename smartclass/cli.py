@@ -74,6 +74,11 @@ DEFAULT_FUNCTIONAL_GROUP_QUERY_BATCH: tuple[tuple[str, Path], ...] = (
 )
 
 
+def _report_export(n_rows: int, output: Path) -> None:
+    """Tell whether a query produced an output file."""
+    click.echo(f"Results saved to: {output}" if n_rows else f"No results for: {output}")
+
+
 @click.group()
 @click.version_option(prog_name="smartclass")
 @click.option(
@@ -320,14 +325,14 @@ def querywikidata(
             )
             with importlib.resources.as_file(ref) as default_query:
                 default_output.parent.mkdir(parents=True, exist_ok=True)
-                query_wikidata(
+                n_rows = query_wikidata(
                     str(default_query),
                     str(default_output),
                     remove_prefix,
                     None,
                     resolved_url,
                 )
-            click.echo(f"Results saved to: {default_output}")
+            _report_export(n_rows, default_output)
         return
 
     if include_functional_groups:
@@ -348,14 +353,14 @@ def querywikidata(
         )
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    query_wikidata(
+    n_rows = query_wikidata(
         str(query),
         str(output),
         remove_prefix,
         transform,
         resolved_url,
     )
-    click.echo(f"Results saved to: {output}")
+    _report_export(n_rows, output)
 
 
 @main.command()
@@ -582,10 +587,6 @@ def searchclasses_all_sources(
 
     if closest_only:
         combined_results = _filter_closest_matches(combined_results)
-
-    if not combined_results:
-        click.echo("Classification complete. Found 0 combined matches.")
-        return
 
     export_classification_results(
         results=combined_results,

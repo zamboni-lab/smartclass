@@ -284,6 +284,30 @@ class TestCli(unittest.TestCase):
                 {"smarts", "smiles", "cxsmiles"},
             )
 
+    def test_searchclasses_all_sources_closest_only_spans_sources(self) -> None:
+        """--closest-only keeps the closest class across sources, not one per source."""
+        with tempfile.TemporaryDirectory() as tmpdir:
+            tmp = Path(tmpdir)
+            args = ["searchclasses-all-sources", "--no-hierarchy", "--closest-only"]
+            for source, pattern in (
+                ("smarts", "[OX2H]"),
+                ("smiles", "CCO"),
+                ("cxsmiles", "*O"),
+            ):
+                path = tmp / f"{source}.tsv"
+                path.write_text(f"class\tstructure\n{source}\t{pattern}\n")
+                args += [f"--classes-{source}-file", str(path)]
+            res = CliRunner().invoke(
+                cli_main,
+                [*args, "-s", "CCO", "--output-dir", str(tmp)],
+            )
+            self.assertEqual(res.exit_code, 0, res.output)
+            df = polars.read_csv(
+                tmp / "results_all_sources_by_class.tsv",
+                separator="\t",
+            )
+        self.assertEqual(df["class_id"].to_list(), ["smiles"])
+
     def test_querywikidata_include_functional_groups(self) -> None:
         """querywikidata --include-functional-groups extends batch mode and fails in single-query mode."""
         from smartclass.cli import DEFAULT_FUNCTIONAL_GROUP_QUERY_BATCH

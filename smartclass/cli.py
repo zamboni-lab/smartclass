@@ -385,7 +385,7 @@ def querywikidata(
     "-f",
     "--include-hierarchy/--no-hierarchy",
     default=False,
-    help="Use chemical hierarchy for faster BFS-based searching.",
+    help="Search classes in hierarchy (BFS) order; matches are unaffected.",
 )
 @click.option(
     "-i",
@@ -440,7 +440,7 @@ def searchclasses(
 
     Match input SMILES strings against chemical class definitions
     using substructure searching. Results include the matched class
-    and structural similarity metrics.
+    and the number of atoms and bonds in the class pattern.
 
     \b
     Examples:
@@ -499,7 +499,7 @@ def searchclasses(
     "-f",
     "--include-hierarchy/--no-hierarchy",
     default=True,
-    help="Use chemical hierarchy for faster BFS-based searching.",
+    help="Search classes in hierarchy (BFS) order; matches are unaffected.",
 )
 @click.option(
     "-i",
@@ -549,6 +549,7 @@ def searchclasses_all_sources(
     adding a ``class_source`` field (``smarts``, ``smiles``, ``cxsmiles``).
     """
     from smartclass.chem.classification.search_classes import (
+        _filter_closest_matches,
         export_classification_results,
         search_classes,
     )
@@ -578,6 +579,9 @@ def searchclasses_all_sources(
         for result in source_results:
             result["class_source"] = source_name
         combined_results.extend(source_results)
+
+    if closest_only:
+        combined_results = _filter_closest_matches(combined_results)
 
     if not combined_results:
         click.echo("Classification complete. Found 0 combined matches.")

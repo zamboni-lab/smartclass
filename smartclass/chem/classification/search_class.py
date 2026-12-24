@@ -6,9 +6,15 @@ SMARTS-based class definitions using RDKit's FilterCatalog for efficiency.
 
 from __future__ import annotations
 
+import re
 from typing import TYPE_CHECKING
 
-from rdkit.Chem import FilterCatalog, SubstructMatchParameters, rdSubstructLibrary
+from rdkit.Chem import (
+    AddHs,
+    FilterCatalog,
+    SubstructMatchParameters,
+    rdSubstructLibrary,
+)
 
 from smartclass.chem.conversion.convert_mol_to_inchikey import convert_mol_to_inchikey
 from smartclass.chem.conversion.convert_mol_to_smarts import convert_mol_to_smarts
@@ -28,6 +34,8 @@ __all__ = [
 ]
 
 logger = get_logger(__name__)
+
+_HYDROGEN_ATOM_QUERY = re.compile(r"(?<!!)#1(?!\d)|\[H\]")
 
 
 def build_filter_catalog(
@@ -80,15 +88,22 @@ def _find_matching_pattern(
     pattern_info: list[tuple[str, Mol]],
     params: SubstructMatchParameters | None,
 ) -> tuple[str, Mol] | None:
-    """Return the largest matching class pattern (by atoms + bonds) for a structure."""
+    """Return the largest matching class pattern (by atoms + bonds) for a structure.
+
+    Patterns that query hydrogen atoms (e.g. ``[*,#1]``) are matched against the
+    structure with explicit hydrogens.
+    """
     best_match: tuple[str, Mol] | None = None
     best_ab = -1
 
     for class_smarts, pattern in pattern_info:
+        target = (
+            AddHs(structure) if _HYDROGEN_ATOM_QUERY.search(class_smarts) else structure
+        )
         if params is None:
-            is_match = structure.HasSubstructMatch(pattern)
+            is_match = target.HasSubstructMatch(pattern)
         else:
-            is_match = structure.HasSubstructMatch(pattern, params=params)
+            is_match = target.HasSubstructMatch(pattern, params=params)
         if is_match:
             pattern_ab = pattern.GetNumAtoms() + pattern.GetNumBonds()
             if pattern_ab > best_ab:
@@ -136,7 +151,8 @@ def search_class(
     params : SubstructMatchParameters | None
         Optional RDKit substructure match parameters. Default is None.
     structure_cache : dict[int, dict[str, str | int]] | None
-        Optional cache mapping ``id(mol)`` to precomputed structure metadata.
+        Optional cache mapping the position in ``structures`` to precomputed
+        structure metadata. Only share it between calls with the same structures.
 
     Returns
     -------
@@ -149,7 +165,6 @@ def search_class(
     cache: dict[int, dict[str, str | int]] = (
         structure_cache if structure_cache is not None else {}
     )
-    use_catalog = _can_use_filter_catalog(params)
 
     for class_id, class_structures in class_dict.items():
         catalog, pattern_info = build_filter_catalog(class_id, class_structures)
@@ -158,7 +173,11 @@ def search_class(
             logger.debug(f"No valid patterns for class {class_id}")
             continue
 
-        for structure in _iter_structures(structures):
+        use_catalog = _can_use_filter_catalog(params) and not any(
+            _HYDROGEN_ATOM_QUERY.search(class_smarts)
+            for class_smarts, _ in pattern_info
+        )
+        for structure_idx, structure in enumerate(_iter_structures(structures)):
             if use_catalog and not catalog.HasMatch(structure):
                 continue
 
@@ -167,15 +186,14 @@ def search_class(
                 continue
 
             class_smarts, pattern = matched
-            structure_id = id(structure)
-            if structure_id not in cache:
-                cache[structure_id] = {
+            if structure_idx not in cache:
+                cache[structure_idx] = {
                     "structure_inchikey": convert_mol_to_inchikey(structure) or "",
                     "structure_smarts": convert_mol_to_smarts(structure) or "",
                     "structure_ab": get_num_atoms_bonds(structure),
                 }
 
-            cached = cache[structure_id]
+            cached = cache[structure_idx]
             results.append({
                 "class_id": class_id,
                 "class_structure": class_smarts,

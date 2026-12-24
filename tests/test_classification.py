@@ -790,6 +790,18 @@ class TestMatchSemantics(unittest.TestCase):
         pattern = dict(load_pkg_mia().iter_rows())["Camptothecin"]
         self.assertEqual(self._matches(pattern, camptothecin), [True])
 
+    def test_stereospecific_class_requires_its_configuration(self) -> None:
+        """A stereospecific class rejects the enantiomer and undefined stereochemistry."""
+        self.assertEqual(
+            self._matches(
+                "C[C@H](N)C(=O)O",
+                "C[C@H](N)C(=O)O",
+                "C[C@@H](N)C(=O)O",
+                "CC(N)C(=O)O",
+            ),
+            [True, False, False],
+        )
+
     def test_hydrogen_queries_match_implicit_hydrogens(self) -> None:
         """Ajmalicine (free indole N-H) belongs to the bundled Ajmalicine class."""
         ajmalicine = "C[C@@H]1OC=C([C@@H]2C[C@H]3c4[nH]c5ccccc5c4CCN3C[C@H]12)C(=O)OC"
@@ -800,3 +812,17 @@ class TestMatchSemantics(unittest.TestCase):
         )
         mol = Chem.MolFromSmiles(ajmalicine)
         self.assertEqual(len(search_class({"Ajmalicine": [pattern]}, [mol])), 1)
+
+    def test_closest_match_is_kept_for_each_tautomer(self) -> None:
+        """Tautomers sharing a standard InChIKey are ranked independently."""
+        results = classify_mols(
+            [Chem.MolFromSmiles("CC(=O)NC"), Chem.MolFromSmiles("CC(O)=NC")],
+            [{"amide": ["CC(=O)NC"], "iminol": ["OC=N"]}],
+        )
+        self.assertEqual([r["class_id"] for r in results], ["amide", "iminol"])
+
+    def test_unparsable_smiles_are_reported(self) -> None:
+        """Dropped input structures are counted in a warning."""
+        with self.assertLogs("smartclass", level="WARNING") as logs:
+            _parse_smiles_to_mols(["CCO", "not_a_smiles", "C1CC"])
+        self.assertIn("2 of 3", logs.output[0])

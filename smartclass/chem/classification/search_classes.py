@@ -55,6 +55,7 @@ def _parse_smiles_to_mols(smiles_items: Iterable[str]) -> list[Mol]:
         Mol objects in input order (invalid or header entries are filtered out).
     """
     structures: list[Mol] = []
+    n_failed = 0
     for smi in smiles_items:
         if not isinstance(smi, str) or smi.lower() == "smiles":
             continue
@@ -62,7 +63,12 @@ def _parse_smiles_to_mols(smiles_items: Iterable[str]) -> list[Mol]:
         if mol is not None:
             structures.append(mol)
         else:
-            logger.debug(f"Failed to parse SMILES: {smi}")
+            n_failed += 1
+    if n_failed:
+        logger.warning(
+            f"{n_failed} of {n_failed + len(structures)} input SMILES could not be "
+            "parsed and will not be classified.",
+        )
     return structures
 
 
@@ -109,6 +115,14 @@ def _load_classes(
     return [classes_dict]
 
 
+def _structure_key(result: dict) -> tuple[str, str]:
+    """Identify a structure; tautomers can share an InChIKey but not a SMARTS."""
+    return (
+        str(result.get("structure_inchikey") or ""),
+        str(result.get("structure_smarts") or ""),
+    )
+
+
 def _filter_closest_matches(results: list[dict]) -> list[dict]:
     """Filter results to keep only the closest class match(es) per structure.
 
@@ -121,13 +135,11 @@ def _filter_closest_matches(results: list[dict]) -> list[dict]:
     -------
     list[dict]
         Results retaining only the maximum ``matched_ab`` match(es) for each
-        structure (keyed by InChIKey, falling back to structure SMARTS).
+        structure (keyed by InChIKey and structure SMARTS).
     """
-    max_ab_per_structure: dict[str, int] = {}
+    max_ab_per_structure: dict[tuple[str, str], int] = {}
     for result in results:
-        struct_key = str(
-            result.get("structure_inchikey") or result.get("structure_smarts") or "",
-        )
+        struct_key = _structure_key(result)
         matched_ab = result["matched_ab"]
         if (
             struct_key not in max_ab_per_structure
@@ -138,14 +150,7 @@ def _filter_closest_matches(results: list[dict]) -> list[dict]:
     return [
         result
         for result in results
-        if result["matched_ab"]
-        == max_ab_per_structure[
-            str(
-                result.get("structure_inchikey")
-                or result.get("structure_smarts")
-                or "",
-            )
-        ]
+        if result["matched_ab"] == max_ab_per_structure[_structure_key(result)]
     ]
 
 
@@ -221,6 +226,9 @@ def classify_mols(
 ) -> list[dict]:
     """Classify pre-parsed RDKit molecules or a SubstructLibrary against SMARTS classes.
 
+    Stereochemistry given in a class pattern must be present in the structure, so
+    structures with undefined stereocenters do not match stereospecific classes.
+
     Parameters
     ----------
     structures : list[Mol] | rdSubstructLibrary.SubstructLibrary
@@ -242,6 +250,7 @@ def classify_mols(
 
     params = SubstructMatchParameters()
     params.useGenericMatchers = True
+    params.useChirality = True
     hierarchy = class_hierarchy or {}
 
     results = list(

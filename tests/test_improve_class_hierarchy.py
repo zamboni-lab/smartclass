@@ -273,6 +273,32 @@ class TestImproveClassHierarchy(unittest.TestCase):
             self.assertEqual(res_empty, [])
             self.assertFalse(empty_out.exists())
 
+    def test_known_ancestors_do_not_yield_new_links(self) -> None:
+        """Existing links neither promote a more general parent nor get reversed."""
+        classes = {"Q1": ["CCC(=O)OC"], "Q2": ["C(=O)OC"], "Q3": ["C=O"]}
+        self.assertEqual(
+            classify_classes(classes, existing_parents={"Q1": {"Q2"}, "Q2": {"Q3"}}),
+            [],
+        )
+        transitive = classify_classes(
+            classes,
+            existing_parents={"Q1": {"Q2"}, "Q2": {"Q3"}},
+            closest_only=False,
+        )
+        self.assertEqual(transitive, [])
+        cyclic = classify_classes(
+            {"Q2": classes["Q2"], "Q3": classes["Q3"]},
+            existing_parents={"Q3": {"Q9"}, "Q9": {"Q2"}},
+        )
+        self.assertEqual(cyclic, [])
+
+    def test_opposite_configurations_are_not_subclasses(self) -> None:
+        """A D-amino acid class is not inferred to be an L-amino acid."""
+        l_amino_acid = {"Q_L": ["N[C@@H](C)C(=O)O"]}
+        l_phe, d_phe = "N[C@@H](Cc1ccccc1)C(=O)O", "N[C@H](Cc1ccccc1)C(=O)O"
+        self.assertEqual(len(classify_classes({"Q_PHE": [l_phe], **l_amino_acid})), 1)
+        self.assertEqual(classify_classes({"Q_PHE": [d_phe], **l_amino_acid}), [])
+
 
 if __name__ == "__main__":
     unittest.main()

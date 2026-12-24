@@ -125,7 +125,8 @@ def classify_classes(
     existing_parents : Mapping[str, set[str]] | None
         Existing ``class -> {parent, ...}`` taxonomy edges (bare QIDs or IDs).
     skip_existing : bool
-        Skip candidate pairs already present in ``existing_parents``.
+        Skip candidate pairs whose IDs are already linked, directly or through
+        intermediate classes and in either direction, in ``existing_parents``.
 
     Returns
     -------
@@ -138,6 +139,7 @@ def classify_classes(
     parents_map = existing_parents or {}
     params = SubstructMatchParameters()
     params.useGenericMatchers = True
+    params.useChirality = True
     pattern_cache: dict[str, tuple[Mol | None, Mol | None]] = {}
 
     def _get_parsed(pattern: str) -> tuple[Mol | None, Mol | None]:
@@ -168,13 +170,8 @@ def classify_classes(
 
     matches: list[dict[str, str | int]] = []
     for sub_id, sub_patterns in classes.items():
-        sub_key = strip_wikidata_prefix(sub_id)
-        existing_for_sub = parents_map.get(sub_key, set())
         for sup_id, sup_patterns in super_map.items():
             if sub_id == sup_id:
-                continue
-            sup_key = strip_wikidata_prefix(sup_id)
-            if skip_existing and sup_key in existing_for_sub:
                 continue
             forward = _best_pair(sub_patterns, sup_patterns)
             if forward is None:
@@ -206,6 +203,18 @@ def classify_classes(
             for match in matches
             if int(match["matched_ab"]) == max_ab_by_sub[str(match["subclass_id"])]
         ]
+
+    if skip_existing and parents_map:
+
+        def _is_linked(match: Mapping[str, str | int]) -> bool:
+            sub_key = strip_wikidata_prefix(str(match["subclass_id"]))
+            sup_key = strip_wikidata_prefix(str(match["superclass_id"]))
+            return sup_key in _collect_ancestors(
+                sub_key,
+                parents_map,
+            ) or sub_key in _collect_ancestors(sup_key, parents_map)
+
+        matches = [match for match in matches if not _is_linked(match)]
 
     matches.sort(
         key=lambda row: (
@@ -316,7 +325,7 @@ def improve_class_hierarchy(
     exclude_reciprocal : bool
         Exclude mutual matches where superclass also matches subclass.
     skip_existing : bool
-        Skip edges already present in ``taxonomy_file``.
+        Skip links already present or implied in ``taxonomy_file``.
     heuristic_qid : str
         Wikidata heuristic QID for ``S887`` in exported QuickStatements.
     include_source_value : bool

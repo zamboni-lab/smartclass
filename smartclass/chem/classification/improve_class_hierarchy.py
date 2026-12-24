@@ -2,12 +2,14 @@
 
 from __future__ import annotations
 
+import re
 from collections import deque
+from functools import cache, lru_cache
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 from rdkit import Chem
-from rdkit.Chem import Mol, SubstructMatchParameters
+from rdkit.Chem import Atom, Bond, Mol, SubstructMatchParameters
 
 from smartclass.chem.classification.search_classes import (
     _load_classes,
@@ -15,6 +17,7 @@ from smartclass.chem.classification.search_classes import (
 )
 from smartclass.chem.conversion.convert_smarts_to_mol import convert_smarts_to_mol
 from smartclass.chem.conversion.convert_smiles_to_mol import convert_smiles_to_mol
+from smartclass.chem.helpers.enumerate_structures import enumerate_structures
 from smartclass.config import get_config
 from smartclass.io import export_results, load_csv_from_path, load_tsv_from_path
 from smartclass.logging import get_logger
@@ -32,6 +35,20 @@ __all__ = [
 logger = get_logger(__name__)
 
 _DEFAULT_HEURISTIC_SMARTS_QID = "Q126909370"
+
+_MATCH_PARAMETERS = SubstructMatchParameters()
+_MATCH_PARAMETERS.useGenericMatchers = True
+_MATCH_PARAMETERS.useChirality = True
+_MATCH_PARAMETERS.uniquify = False
+
+_ELEMENT_SYMBOL = re.compile("[BCNOFPSKVYIWU]|[A-Z][a-z]|[bcnops]|as|se|te|si")
+
+_SUBSTITUENTS = (
+    ("C", Chem.BondType.SINGLE),
+    ("O", Chem.BondType.SINGLE),
+    ("C(C)=O", Chem.BondType.SINGLE),
+    ("O", Chem.BondType.DOUBLE),
+)
 
 
 def parse_class_pattern(pattern: str) -> tuple[Mol | None, Mol | None]:
@@ -60,6 +77,124 @@ def parse_class_pattern(pattern: str) -> tuple[Mol | None, Mol | None]:
         target_mol = convert_smarts_to_mol(pattern)
     query_mol = convert_smarts_to_mol(pattern)
     return target_mol, query_mol
+
+
+_parse_cached = lru_cache(maxsize=None)(parse_class_pattern)
+
+
+@cache
+def _query_variants(pattern: str) -> list[Mol]:
+    """Return the query molecules a class pattern stands for."""
+    _, query_mol = _parse_cached(pattern)
+    return [] if query_mol is None else enumerate_structures(query_mol)
+
+
+def _substitute(mol: Mol, substituent: Mol, bond_type: Chem.BondType) -> Mol:
+    """Replace the implicit hydrogens of ``mol``, which a pattern leaves open."""
+    edited = Chem.RWMol(mol)
+    for atom in mol.GetAtoms():
+        n_open = atom.GetNumImplicitHs()
+        if bond_type == Chem.BondType.DOUBLE:
+            n_open = int(atom.GetSymbol() == "C" and n_open >= 2)
+        for _ in range(n_open):
+            start = edited.GetNumAtoms()
+            edited.InsertMol(substituent)
+            edited.AddBond(atom.GetIdx(), start, bond_type)
+    Chem.SanitizeMol(edited)
+    return edited.GetMol()
+
+
+@cache
+def _member_examples(pattern: str) -> list[Mol]:
+    """Return plain and substituted members of the class defined by a SMILES-like pattern."""
+    mol, query_mol = _parse_cached(pattern)
+    members = [
+        _substitute(mol, Chem.MolFromSmiles(substituent), bond_type)
+        for substituent, bond_type in _SUBSTITUENTS
+    ]
+    return [
+        mol,
+        *(m for m in members if m.HasSubstructMatch(query_mol, _MATCH_PARAMETERS)),
+    ]
+
+
+def _atom_alternatives(smarts: str) -> list[set[str]]:
+    """Split an atom SMARTS into alternatives, each a set of required conditions."""
+    body = smarts.strip("[]")
+    if "$" in body or (";" in body and "," in body):
+        return [{body}]
+    alternatives = [set(re.split("[;&]", part)) for part in body.split(",")]
+    for conditions in alternatives:
+        for symbol in filter(_ELEMENT_SYMBOL.fullmatch, list(conditions)):
+            conditions.add(f"#{Atom(symbol.capitalize()).GetAtomicNum()}")
+    return alternatives
+
+
+def _implies_atom(specific: Atom, general: Atom) -> bool:
+    """Return True if every atom matching ``specific`` matches ``general``."""
+    allowed = _atom_alternatives(general.GetSmarts())
+    return all(
+        any(required <= known | {"*"} for required in allowed)
+        for known in _atom_alternatives(specific.GetSmarts())
+    )
+
+
+def _implies_bond(specific: Bond, general: Bond) -> bool:
+    """Return True if every bond matching ``specific`` matches ``general``."""
+    known, allowed = (
+        set((bond.GetSmarts() or "-,:").split(",")) for bond in (specific, general)
+    )
+    return "~" in allowed or known <= allowed
+
+
+def _implies_query(specific: Mol, general: Mol) -> bool:
+    """Return True if some mapping makes ``specific`` imply all of ``general``."""
+    return any(
+        all(
+            _implies_atom(specific.GetAtomWithIdx(idx), atom)
+            for idx, atom in zip(mapping, general.GetAtoms(), strict=True)
+        )
+        and all(
+            _implies_bond(
+                specific.GetBondBetweenAtoms(
+                    mapping[bond.GetBeginAtomIdx()],
+                    mapping[bond.GetEndAtomIdx()],
+                ),
+                bond,
+            )
+            for bond in general.GetBonds()
+        )
+        for mapping in specific.GetSubstructMatches(general, _MATCH_PARAMETERS)
+    )
+
+
+def _covered_size(sub_pattern: str, sup_pattern: str) -> int | None:
+    """Return the size of ``sup_pattern`` if it covers ``sub_pattern``, else None.
+
+    Patterns that are also SMILES are tested through example members in which the
+    positions the pattern leaves open carry hydrogens or other substituents. Other
+    SMARTS are compared query by query.
+    """
+    if "[#" in sub_pattern or convert_smiles_to_mol(sub_pattern) is None:
+        _, sub_query = _parse_cached(sub_pattern)
+
+        def _is_covered(query: Mol) -> bool:
+            return _implies_query(sub_query, query)
+
+    else:
+
+        def _is_covered(query: Mol) -> bool:
+            return all(
+                member.HasSubstructMatch(query, _MATCH_PARAMETERS)
+                for member in _member_examples(sub_pattern)
+            )
+
+    sizes = [
+        query.GetNumAtoms() + query.GetNumBonds()
+        for query in _query_variants(sup_pattern)
+        if _is_covered(query)
+    ]
+    return max(sizes, default=None)
 
 
 def _collect_ancestors(
@@ -111,6 +246,10 @@ def classify_classes(
 ) -> list[dict[str, str | int]]:
     """Infer candidate ``subclass_id -> superclass_id`` (``P279``) links.
 
+    A link requires every pattern of the subclass to be covered by a pattern of the
+    superclass. Exclusions in superclass patterns (e.g. ``!$(...)``) are only tested
+    against a few substituents, so links remain candidates for curation.
+
     Parameters
     ----------
     classes : Mapping[str, Sequence[str]]
@@ -137,35 +276,28 @@ def classify_classes(
 
     super_map = superclasses if superclasses is not None else classes
     parents_map = existing_parents or {}
-    params = SubstructMatchParameters()
-    params.useGenericMatchers = True
-    params.useChirality = True
-    pattern_cache: dict[str, tuple[Mol | None, Mol | None]] = {}
-
-    def _get_parsed(pattern: str) -> tuple[Mol | None, Mol | None]:
-        if pattern not in pattern_cache:
-            pattern_cache[pattern] = parse_class_pattern(pattern)
-        return pattern_cache[pattern]
 
     def _best_pair(
         target_patterns: Sequence[str],
         query_patterns: Sequence[str],
     ) -> tuple[int, int, str, str] | None:
+        """Return the largest match if every target pattern is covered by a query."""
         best: tuple[int, int, str, str] | None = None
         for t_pat in target_patterns:
-            target_mol, _ = _get_parsed(t_pat)
+            target_mol, _ = _parse_cached(t_pat)
             if target_mol is None:
                 continue
             target_ab = target_mol.GetNumAtoms() + target_mol.GetNumBonds()
+            covered = False
             for q_pat in query_patterns:
-                _, query_mol = _get_parsed(q_pat)
-                if query_mol is None:
+                matched_ab = _covered_size(t_pat, q_pat)
+                if matched_ab is None:
                     continue
-                if not target_mol.HasSubstructMatch(query_mol, params):
-                    continue
-                matched_ab = query_mol.GetNumAtoms() + query_mol.GetNumBonds()
+                covered = True
                 if best is None or matched_ab > best[0]:
                     best = (matched_ab, target_ab, t_pat, q_pat)
+            if not covered:
+                return None
         return best
 
     matches: list[dict[str, str | int]] = []
@@ -229,7 +361,7 @@ def classify_classes(
 def build_subclass_quickstatements(
     matches: Sequence[Mapping[str, str | int]],
     *,
-    heuristic_qid: str = _DEFAULT_HEURISTIC_SMARTS_QID,
+    heuristic_qid: str | None = _DEFAULT_HEURISTIC_SMARTS_QID,
     existing_parents: Mapping[str, set[str]] | None = None,
     include_source_value: bool = True,
 ) -> list[dict[str, str]]:
@@ -244,9 +376,10 @@ def build_subclass_quickstatements(
     ----------
     matches : Sequence[Mapping[str, str | int]]
         Candidate matches returned by :func:`classify_classes`.
-    heuristic_qid : str
+    heuristic_qid : str | None
         Wikidata heuristic QID for ``S887``. Defaults to ``Q126909370``
-        (*inferred from SMARTS*).
+        (*inferred from SMARTS*). None for CXSMILES patterns, which are cited by
+        their ``P10718`` value alone.
     existing_parents : Mapping[str, set[str]] | None
         Existing ``class -> {parent, ...}`` taxonomy edges.
     include_source_value : bool
@@ -267,11 +400,15 @@ def build_subclass_quickstatements(
     for match in matches:
         sub_id = strip_wikidata_prefix(str(match["subclass_id"]))
         sup_id = strip_wikidata_prefix(str(match["superclass_id"]))
-        ref = build_heuristic_reference(
-            heuristic_qid,
-            str(match["subclass_pattern"]),
-            include_source_value=include_source_value,
-        )
+        pattern = str(match["subclass_pattern"])
+        if heuristic_qid is None:
+            ref = {"S10718": f'"{pattern}"'}
+        else:
+            ref = build_heuristic_reference(
+                heuristic_qid,
+                pattern,
+                include_source_value=include_source_value,
+            )
         ancestors = _collect_ancestors(sup_id, parents_map)
         redundant_parents = sorted(parents_map.get(sub_id, set()) & ancestors)
         if redundant_parents:
@@ -301,7 +438,7 @@ def improve_class_hierarchy(
     closest_only: bool = True,
     exclude_reciprocal: bool = True,
     skip_existing: bool = True,
-    heuristic_qid: str = _DEFAULT_HEURISTIC_SMARTS_QID,
+    heuristic_qid: str | None = _DEFAULT_HEURISTIC_SMARTS_QID,
     include_source_value: bool = True,
     export: bool = True,
     output_dir: Path | str | None = None,
@@ -326,12 +463,14 @@ def improve_class_hierarchy(
         Exclude mutual matches where superclass also matches subclass.
     skip_existing : bool
         Skip links already present or implied in ``taxonomy_file``.
-    heuristic_qid : str
-        Wikidata heuristic QID for ``S887`` in exported QuickStatements.
+    heuristic_qid : str | None
+        Wikidata heuristic QID for ``S887`` in exported QuickStatements, or None
+        for CXSMILES patterns.
     include_source_value : bool
         Include the heuristic source property column (e.g. ``s8533``) in QuickStatements.
     export : bool
-        Export matches TSV and QuickStatements CSV when True and matches exist.
+        Export matches TSV and QuickStatements CSV when True. Files of an earlier
+        run are removed when there are no matches.
     output_dir : Path | str | None
         Output directory; defaults to configured ``output_dir``.
     output_suffix : str
@@ -357,7 +496,7 @@ def improve_class_hierarchy(
         existing_parents=existing_parents,
         skip_existing=skip_existing,
     )
-    if export and matches:
+    if export:
         qs_records = build_subclass_quickstatements(
             matches,
             heuristic_qid=heuristic_qid,
@@ -367,7 +506,6 @@ def improve_class_hierarchy(
         output_path = (
             Path(output_dir) if output_dir is not None else get_config().output_dir
         )
-        output_path.mkdir(parents=True, exist_ok=True)
         export_results(
             output_path / f"class_hierarchy_matches{normalized_suffix}.tsv",
             matches,
